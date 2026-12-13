@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
+import { ensureStudioSchema } from "@/db/bootstrap";
 import { geoRegions } from "@/db/schema";
 import { asc } from "drizzle-orm";
 import { z } from "zod";
@@ -22,6 +23,7 @@ const createRegionSchema = z.object({
 
 export async function GET() {
   try {
+    await ensureStudioSchema();
     const rows = await db
       .select()
       .from(geoRegions)
@@ -38,6 +40,7 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    await ensureStudioSchema();
     const body = await req.json();
     const parsed = createRegionSchema.safeParse(body);
     if (!parsed.success) {

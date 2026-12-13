@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
+import { ensureStudioSchema } from "@/db/bootstrap";
 import { projects } from "@/db/schema";
 import { desc, eq, ilike, and } from "drizzle-orm";
 import { z } from "zod";
@@ -30,6 +31,7 @@ const BIOME_THUMBS: Record<BiomeType, string> = {
 
 export async function GET(req: NextRequest) {
   try {
+    await ensureStudioSchema();
     const { searchParams } = new URL(req.url);
     const search = searchParams.get("search")?.trim();
     const biome = searchParams.get("biome")?.trim() as BiomeType | null;
@@ -79,6 +81,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    await ensureStudioSchema();
     const body = await req.json();
     const parsed = createProjectSchema.safeParse(body);
     if (!parsed.success) {

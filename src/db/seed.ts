@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { db } from "./index";
+import { ensureStudioSchema } from "./bootstrap";
 import { assets, geoRegions, projects, renderJobs } from "./schema";
 import {
   BUILTIN_ASSETS,
@@ -11,6 +12,9 @@ import {
 
 async function seed() {
   console.log("🌱 Seeding UFUQ Engine database...");
+
+  // Safe to run against a virgin database: the tables are created if missing.
+  await ensureStudioSchema();
 
   for (const asset of BUILTIN_ASSETS) {
     await db

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
+import { ensureStudioSchema } from "@/db/bootstrap";
 import { assets } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import path from "path";
@@ -12,6 +13,7 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    await ensureStudioSchema();
     const { id } = await context.params;
     const [row] = await db.select().from(assets).where(eq(assets.id, id));
     if (!row) {

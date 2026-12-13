@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
+import { ensureStudioSchema } from "@/db/bootstrap";
 import { assets } from "@/db/schema";
 import { desc, eq } from "drizzle-orm";
 import type { AssetCategory } from "@/engine/types";
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
+    await ensureStudioSchema();
     const { searchParams } = new URL(req.url);
     const category = searchParams.get("category") as AssetCategory | null;
     const valid: AssetCategory[] = [

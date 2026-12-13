@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
+import { ensureStudioSchema } from "@/db/bootstrap";
 import { projects } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import crypto from "crypto";
@@ -11,6 +12,7 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    await ensureStudioSchema();
     const { id } = await context.params;
     const [orig] = await db.select().from(projects).where(eq(projects.id, id));
     if (!orig) {

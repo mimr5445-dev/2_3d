@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
+import { ensureStudioSchema } from "@/db/bootstrap";
 import { projects } from "@/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -10,6 +11,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    await ensureStudioSchema();
     const { id } = await context.params;
     const [row] = await db.select().from(projects).where(eq(projects.id, id));
     if (!row) {

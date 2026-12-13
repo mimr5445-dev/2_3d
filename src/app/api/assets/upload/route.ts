@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
+import { ensureStudioSchema } from "@/db/bootstrap";
 import { assets } from "@/db/schema";
 import { parseGlbBuffer } from "@/engine/assetAnalyzer";
 import crypto from "crypto";
@@ -13,6 +14,7 @@ const MAX_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB
 
 export async function POST(req: NextRequest) {
   try {
+    await ensureStudioSchema();
     const formData = await req.formData();
     const file = formData.get("file");
     const customNameAr = (formData.get("nameAr") as string | null)?.trim();
