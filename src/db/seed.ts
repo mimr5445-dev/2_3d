@@ -1,0 +1,144 @@
+import "dotenv/config";
+import { db } from "./index";
+import { assets, geoRegions, projects, renderJobs } from "./schema";
+import {
+  BUILTIN_ASSETS,
+  BUILTIN_GEO_REGIONS,
+  createCoastalAirfieldScene,
+  createDesertOpsScene,
+  createTokyoScene,
+} from "../engine/presets";
+
+async function seed() {
+  console.log("🌱 Seeding UFUQ Engine database...");
+
+  for (const asset of BUILTIN_ASSETS) {
+    await db
+      .insert(assets)
+      .values({
+        id: asset.id,
+        name: asset.name,
+        nameAr: asset.nameAr,
+        category: asset.category,
+        modelUrl: asset.modelUrl,
+        thumbnailUrl: asset.thumbnailUrl,
+        fileSizeKb: asset.fileSizeKb,
+        isBuiltin: true,
+        metadata: asset.metadata,
+      })
+      .onConflictDoUpdate({
+        target: assets.id,
+        set: {
+          name: asset.name,
+          nameAr: asset.nameAr,
+          category: asset.category,
+          modelUrl: asset.modelUrl,
+          fileSizeKb: asset.fileSizeKb,
+          metadata: asset.metadata,
+        },
+      });
+  }
+  console.log(`  ✓ ${BUILTIN_ASSETS.length} built-in 3D GLB assets ready`);
+
+  for (const region of BUILTIN_GEO_REGIONS) {
+    await db
+      .insert(geoRegions)
+      .values({
+        id: region.id,
+        name: region.name,
+        nameAr: region.nameAr,
+        country: region.country,
+        latitude: region.latitude,
+        longitude: region.longitude,
+        elevationM: region.elevationM,
+        biome: region.biome,
+        color: region.color,
+        description: region.description,
+        radiusKm: region.radiusKm,
+        isCustom: false,
+      })
+      .onConflictDoNothing({ target: geoRegions.id });
+  }
+  console.log(`  ✓ ${BUILTIN_GEO_REGIONS.length} geographic regions ready`);
+
+  const seededProjects = [
+    {
+      id: "proj-neom-ops",
+      slug: "neom-horizon-ops",
+      title: "عملية أُفُق: وادي نيوم",
+      description:
+        "المشهد الاستعراضي الرئيسي: جندي طليعة بهيكل كامل، سيارة GT بأربع عجلات وتوجيه مستقل، مدرعة 6×6، مُسيّرة استطلاع رباعية المراوح، وروبوت تعبيري R-9 داخل وادٍ صحراوي عند الغروب مع فيزياء وانفجار سينمائي وصوت مكاني.",
+      thumbnailUrl: "/images/scene-desert-ops.jpg",
+      biome: "desert" as const,
+      locationName: "وادي نيوم",
+      latitude: 28.2,
+      longitude: 35.1,
+      durationSec: 24,
+      fps: 30,
+      isFeatured: true,
+      sceneData: createDesertOpsScene(),
+    },
+    {
+      id: "proj-coastal-dawn",
+      slug: "red-sea-airfield-dawn",
+      title: "فجر المطار الساحلي",
+      description:
+        "مشهد إقلاع سينمائي على ساحل البحر الأحمر يضم طائرة ثنائية المراوح، ضابط مدرج بحركات تعبيرية، وشاحنة إمداد مع خط زمني متعدد الكاميرات ومياه عاكسة.",
+      thumbnailUrl: "/images/scene-airfield.jpg",
+      biome: "coastal" as const,
+      locationName: "ساحل جدة",
+      latitude: 21.54,
+      longitude: 39.17,
+      durationSec: 20,
+      fps: 30,
+      isFeatured: false,
+      sceneData: createCoastalAirfieldScene(),
+    },
+    {
+      id: "proj-tokyo-twilight",
+      slug: "tokyo-cinematic-twilight",
+      title: "حي طوكيو السينمائي",
+      description:
+        "بيئة حضرية متحركة متكاملة (71 مجسمًا) في ساعة الشفق تحت المطر مع منصة عرض لخوذة قتالية فائقة الدقة بخامات PBR كاملة.",
+      thumbnailUrl: "/images/scene-tokyo-night.jpg",
+      biome: "urban" as const,
+      locationName: "طوكيو",
+      latitude: 35.68,
+      longitude: 139.69,
+      durationSec: 18,
+      fps: 30,
+      isFeatured: false,
+      sceneData: createTokyoScene(),
+    },
+  ];
+
+  for (const p of seededProjects) {
+    await db
+      .insert(projects)
+      .values(p)
+      .onConflictDoNothing({ target: projects.id });
+  }
+  console.log(`  ✓ ${seededProjects.length} flagship cinematic projects ready`);
+
+  await db
+    .insert(renderJobs)
+    .values({
+      id: "render-demo-1",
+      projectId: "proj-neom-ops",
+      title: "لقطة تجريبية — وادي نيوم (حزمة .ufuq.json)",
+      format: "json",
+      resolution: "1280x720",
+      durationSec: 24,
+      status: "completed",
+      fileSizeKb: 18,
+    })
+    .onConflictDoNothing({ target: renderJobs.id });
+
+  console.log("✅ UFUQ Engine seed complete.");
+  process.exit(0);
+}
+
+seed().catch((err) => {
+  console.error("❌ Seed failed:", err);
+  process.exit(1);
+});

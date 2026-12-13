@@ -1,0 +1,33 @@
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/db";
+import { geoRegions } from "@/db/schema";
+import { eq } from "drizzle-orm";
+
+export const dynamic = "force-dynamic";
+
+export async function DELETE(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const [row] = await db
+      .select()
+      .from(geoRegions)
+      .where(eq(geoRegions.id, id));
+    if (!row) {
+      return NextResponse.json({ error: "الموقع غير موجود" }, { status: 404 });
+    }
+    if (!row.isCustom) {
+      return NextResponse.json(
+        { error: "لا يمكن حذف المواقع الجغرافية الأساسية" },
+        { status: 403 }
+      );
+    }
+    await db.delete(geoRegions).where(eq(geoRegions.id, id));
+    return NextResponse.json({ ok: true, id });
+  } catch (err) {
+    console.error("DELETE /api/geo-regions/[id] error:", err);
+    return NextResponse.json({ error: "تعذّر حذف الموقع" }, { status: 500 });
+  }
+}
