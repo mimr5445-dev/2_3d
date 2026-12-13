@@ -43,8 +43,8 @@ export async function POST(
       {
         project: {
           ...copy,
-          entityCount: copy.sceneData.entities.length,
-          cameraCount: copy.sceneData.cameras.length,
+          entityCount: copy.sceneData?.entities?.length ?? 0,
+          cameraCount: copy.sceneData?.cameras?.length ?? 0,
           createdAt: copy.createdAt.toISOString(),
           updatedAt: copy.updatedAt.toISOString(),
         },

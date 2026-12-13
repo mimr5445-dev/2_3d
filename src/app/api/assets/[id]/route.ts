@@ -3,8 +3,7 @@ import { db } from "@/db";
 import { ensureStudioSchema } from "@/db/bootstrap";
 import { assets } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import path from "path";
-import { unlink } from "fs/promises";
+import { removeStoredAssetFile } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -28,13 +27,11 @@ export async function DELETE(
 
     await db.delete(assets).where(eq(assets.id, id));
 
-    if (row.modelUrl.startsWith("/uploads/")) {
-      const safeName = path.basename(row.modelUrl);
-      const filePath = path.join(process.cwd(), "public", "uploads", safeName);
-      await unlink(filePath).catch(() => {});
-    }
+    // Searches every candidate upload directory, so rows written before the storage change
+    // (`/uploads/<file>.glb` under cwd) are cleaned up too.
+    const removedFile = await removeStoredAssetFile(id);
 
-    return NextResponse.json({ ok: true, id });
+    return NextResponse.json({ ok: true, id, fileRemoved: removedFile });
   } catch (err) {
     console.error("DELETE /api/assets/[id] error:", err);
     return NextResponse.json({ error: "تعذّر حذف الأصل" }, { status: 500 });

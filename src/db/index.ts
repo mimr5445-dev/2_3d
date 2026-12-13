@@ -25,9 +25,16 @@ function createPool(): Pool {
     );
   }
 
+  // A serverless function can spawn many instances; an unbounded per-instance pool of 10 can
+  // exhaust a small hosted database. PG_POOL_MAX caps it (and PG_IDLE_TIMEOUT_MS reaps idle
+  // clients so a scaled-down instance does not hold the slot hostage).
+  const max = Number(process.env.PG_POOL_MAX ?? 10);
+  const idleTimeoutMillis = Number(process.env.PG_IDLE_TIMEOUT_MS ?? 30_000);
+
   // Reuse the pool across dev-server hot reloads so we never leak connections.
   const pool =
-    globalForDb.__arenaNextJsPostgresqlPool ?? new Pool({ connectionString });
+    globalForDb.__arenaNextJsPostgresqlPool ??
+    new Pool({ connectionString, max, idleTimeoutMillis });
 
   if (process.env.NODE_ENV !== "production") {
     globalForDb.__arenaNextJsPostgresqlPool = pool;

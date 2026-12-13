@@ -3,9 +3,9 @@ import { db } from "@/db";
 import { ensureStudioSchema } from "@/db/bootstrap";
 import { assets } from "@/db/schema";
 import { parseGlbBuffer } from "@/engine/assetAnalyzer";
+import { assetFileUrl, storeAssetFile } from "@/lib/storage";
 import crypto from "crypto";
 import path from "path";
-import { mkdir, writeFile } from "fs/promises";
 import type { AssetCategory } from "@/engine/types";
 
 export const dynamic = "force-dynamic";
@@ -64,10 +64,9 @@ export async function POST(req: NextRequest) {
     }
 
     const id = `asset-${crypto.randomBytes(6).toString("hex")}`;
-    const safeFileName = `${id}${ext}`;
-    const uploadDir = path.join(process.cwd(), "public", "uploads");
-    await mkdir(uploadDir, { recursive: true });
-    await writeFile(path.join(uploadDir, safeFileName), bytes);
+    // Writes to UPLOADS_DIR, else public/uploads (dev), else /tmp (serverless). Never a path
+    // that the runtime cannot write to, and never a URL that depends on static file serving.
+    const { location, fileName } = await storeAssetFile(id, ext, bytes);
 
     const baseName = path.basename(file.name, ext).replace(/[_-]+/g, " ").trim();
     const validCategories: AssetCategory[] = [
@@ -90,7 +89,7 @@ export async function POST(req: NextRequest) {
         name: baseName || "Imported Asset",
         nameAr: customNameAr || baseName || "أصل مستورد",
         category: finalCategory,
-        modelUrl: `/uploads/${safeFileName}`,
+        modelUrl: assetFileUrl(id),
         thumbnailUrl: null,
         fileSizeKb: Math.max(1, Math.round(file.size / 1024)),
         isBuiltin: false,
@@ -103,6 +102,14 @@ export async function POST(req: NextRequest) {
         asset: {
           ...created,
           createdAt: created.createdAt.toISOString(),
+        },
+        // Lets the UI warn honestly: on a serverless runtime /tmp dies with the instance.
+        storage: {
+          durable: !location.ephemeral,
+          fileName,
+          hint: location.ephemeral
+            ? "حُفظ الملف في قرص مؤقت لهذا النسخة؛ اضبط UPLOADS_DIR على مجلد دائم أو فعّل تخزيناً خارجياً ليبقى الأصل بعد إعادة التشغيل."
+            : undefined,
         },
       },
       { status: 201 }

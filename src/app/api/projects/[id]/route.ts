@@ -4,6 +4,7 @@ import { ensureStudioSchema } from "@/db/bootstrap";
 import { projects } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { safeThumbnailUrl, sceneDocumentSchema } from "@/lib/validation";
 import type { UfuqSceneDocument } from "@/engine/types";
 
 export const dynamic = "force-dynamic";
@@ -17,8 +18,8 @@ const updateProjectSchema = z.object({
   longitude: z.number().min(-180).max(180).optional(),
   durationSec: z.number().min(2).max(600).optional(),
   fps: z.number().int().min(12).max(60).optional(),
-  thumbnailUrl: z.string().optional(),
-  sceneData: z.custom<UfuqSceneDocument>().optional(),
+  thumbnailUrl: safeThumbnailUrl.optional(),
+  sceneData: sceneDocumentSchema.optional(),
 });
 
 export async function GET(
@@ -77,7 +78,9 @@ export async function PATCH(
     if (data.fps !== undefined) updateValues.fps = data.fps;
     if (data.thumbnailUrl !== undefined) updateValues.thumbnailUrl = data.thumbnailUrl;
     if (data.sceneData !== undefined) {
-      updateValues.sceneData = data.sceneData;
+      // The validator only constrains the paths read below; unknown engine fields pass through
+      // untouched, so the document is still the client's own UfuqSceneDocument at runtime.
+      updateValues.sceneData = data.sceneData as unknown as UfuqSceneDocument;
       updateValues.biome = data.sceneData.environment.biome;
       updateValues.locationName = data.sceneData.geo.locationName;
       updateValues.latitude = data.sceneData.geo.latitude;
