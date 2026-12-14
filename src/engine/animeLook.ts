@@ -220,6 +220,9 @@ export interface AnimeFaceHandle {
   bone: THREE.Bone;
   /** Facing axis expressed in the head bone's own frame, for the per-frame turn-away cull. */
   normalBoneLocal: THREE.Vector3;
+  /** Lateral axis in the same frame, so we can tell which eye the lens is on the near side of. */
+  sideBoneLocal: THREE.Vector3;
+  eyes: Array<{ obj: THREE.Object3D; sgn: number }>;
 }
 
 function centroidOf(points: THREE.Vector3[]): THREE.Vector3 | null {
@@ -385,6 +388,7 @@ export function createAnimeFace(
   };
   const dL = eyeDepthFor(-1);
   const dR = eyeDepthFor(1);
+  const eyeNodes: Array<{ obj: THREE.Object3D; sgn: number }> = [];
 
   for (const sgn of [-1, 1]) {
     const eye = new THREE.Group();
@@ -404,6 +408,7 @@ export function createAnimeFace(
     hl.position.z = 0.012;
     eye.add(hl);
     group.add(eye);
+    eyeNodes.push({ obj: eye, sgn });
   }
 
   // Parenting to the bone means the clip drives the eyes for free, in every frame.
@@ -412,8 +417,9 @@ export function createAnimeFace(
 
   // bindInverse maps mesh space → bone space, so the facing axis transforms with it too.
   const normalBoneLocal = forward.clone().transformDirection(bindInverse);
+  const sideBoneLocal = side.clone().transformDirection(bindInverse);
   void palette;
-  return { group, bone: headBone, normalBoneLocal };
+  return { group, bone: headBone, normalBoneLocal, sideBoneLocal, eyes: eyeNodes };
 }
 
 /**
@@ -424,18 +430,45 @@ export function createAnimeFace(
 export function updateAnimeFace(
   face: AnimeFaceHandle | null,
   cameraPosition: THREE.Vector3,
-  threshold = 0.34
+  faceOn = 0.15,
+  eyeOff = -0.72
 ): void {
   if (!face) return;
   const q = face.bone.getWorldQuaternion(_faceQuat);
   const n = _faceNormal.copy(face.normalBoneLocal).applyQuaternion(q);
+  const lat = _faceSide.copy(face.sideBoneLocal).applyQuaternion(q);
   const p = face.bone.getWorldPosition(_facePos);
-  const toCam = _faceView.copy(cameraPosition).sub(p).normalize();
-  face.group.visible = n.dot(toCam) >= threshold;
+  const toCam0 = _faceView.copy(cameraPosition).sub(p).normalize();
+  const turn = n.dot(toCam0);
+  face.group.visible = turn >= faceOn;
+  if (!face.group.visible) return;
+
+  // The animated bone matrix can carry non-uniform scale, so the transformed axes are not
+  // guaranteed orthonormal — Gram-Schmidt them, otherwise the facing dot and the lateral dot
+  // disagree and an eye closes head-on. After this, turn = cos(theta) and lat = sin(theta)
+  // for the real angle between the face and the lens.
+  const perp = _faceTmp.copy(n).multiplyScalar(turn);
+  const view = _faceView2.copy(toCam0).sub(perp);
+  if (view.lengthSq() < 1e-8) return;
+  view.normalize();
+  lat.addScaledVector(n, -lat.dot(n));
+  if (lat.lengthSq() < 1e-8) return;
+  lat.normalize();
+
+  // Anime layouts keep both eyes well into the 3/4 range, then close the far one and let the
+  // near one carry the face, instead of both vanishing at once. Which side the lens sits on
+  // decides the survivor, so this tracks the head turning *and* the camera orbiting it.
+  const side = lat.dot(view);
+  for (const eye of face.eyes) {
+    eye.obj.visible = eye.sgn * side >= eyeOff;
+  }
 }
 
 const _faceQuat = new THREE.Quaternion();
 const _faceNormal = new THREE.Vector3();
+const _faceSide = new THREE.Vector3();
+const _faceTmp = new THREE.Vector3();
+const _faceView2 = new THREE.Vector3();
 const _facePos = new THREE.Vector3();
 const _faceView = new THREE.Vector3();
 

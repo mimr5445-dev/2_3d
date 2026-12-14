@@ -444,8 +444,10 @@ def main():
                 "u": [side[a] * eye_w for a in range(3)],
                 "v": [-upv[a] * eye_h for a in range(3)],
                 "n": fwdv,
+                "side": side,
+                "sgn": sgn,
             })
-        return {"bone": head_i, "eyes": eyes, "head_h": head_h,
+        return {"bone": head_i, "eyes": eyes, "head": centre, "head_h": head_h,
                 "diag": {"faceN": len(fpts), "hairN": len(hpts), "fwd": [round(x, 2) for x in fwdv],
                          "depth": round(depth, 3), "halfW": round(half_width, 3), "headH": round(head_h, 3)}}
 
@@ -588,6 +590,10 @@ def main():
                         (1 - (y * f / z * 0.5 + 0.5)) * H, z)
 
             shift = (NORM[0] - mx, NORM[1], NORM[2] - mz)
+            if "-v" in sys.argv:
+                hc = xf(head, FACE["head"])
+                print(f"    head world=({hc[0] + shift[0]:.2f}, {hc[1] + shift[1]:.2f}, "
+                      f"{hc[2] + shift[2]:.2f})")
             for e in FACE["eyes"]:
                 # the SAME normalisation shift has to land on the centre *and* both edge
                 # points: du/dv are differences, so offsetting only the centre folds the
@@ -602,9 +608,25 @@ def main():
                 toCam = [x / tl for x in toCam]
                 turn = sum(nw[i] * toCam[i] for i in range(3))
                 # mirrors updateAnimeFace() in src/engine/animeLook.ts: a flat disc seen
-                # near-edge-on reads as a ring floating off the silhouette, so drop it early.
-                if turn < 0.34:
-                    print(f"    eye {sgn}: turned away (dot={turn:.2f})")
+                # near-edge-on reads as a ring floating off the silhouette, so drop the pair
+                # early, and past the 3/4 range let only the near-side eye survive.
+                if turn < 0.15:
+                    print(f"    eye {e['sgn']}: face turned away (dot={turn:.2f})")
+                    continue
+                # Gram-Schmidt: the skin matrix can carry non-uniform scale, so the rotated
+                # axes are not orthonormal and the two dots would disagree.
+                sw = xf_dir(head, e["side"])
+                dn = sum(sw[i] * nw[i] for i in range(3))
+                sw = [sw[i] - dn * nw[i] for i in range(3)]
+                sl = math.sqrt(sum(x * x for x in sw)) or 1.0
+                sw = [x / sl for x in sw]
+                dv = sum(toCam[i] * nw[i] for i in range(3))
+                vp = [toCam[i] - dv * nw[i] for i in range(3)]
+                vl = math.sqrt(sum(x * x for x in vp)) or 1.0
+                vp = [x / vl for x in vp]
+                latcam = sum(sw[i] * vp[i] for i in range(3))
+                if e["sgn"] * latcam < -0.72:
+                    print(f"    eye {e['sgn']}: far side, closed (lat={latcam:.2f})")
                     continue
                 pu = xf(head, [e["c"][i] + e["u"][i] for i in range(3)])
                 pv = xf(head, [e["c"][i] + e["v"][i] for i in range(3)])
