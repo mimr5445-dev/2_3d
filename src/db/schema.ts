@@ -86,6 +86,13 @@ export const renderJobs = pgTable("render_jobs", {
     .notNull()
     .default("completed"),
   fileSizeKb: integer("file_size_kb").notNull().default(0),
+  /**
+   * Stored file name (e.g. `render-a1b2c3d4e5.webm`) once the bytes are uploaded. Null on rows
+   * logged before artifact storage existed, and on rows whose file has since been evicted from
+   * an ephemeral instance — the GET route reconciles that by probing the store.
+   */
+  objectKey: text("object_key"),
+  mime: text("mime"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
