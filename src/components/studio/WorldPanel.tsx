@@ -19,14 +19,26 @@ import {
 import { useStudioStore } from "@/store/studioStore";
 import { BIOME_LABELS, WEATHER_LABELS } from "@/lib/format";
 import type { UfuqEngine } from "@/engine/UfuqEngine";
+import { DEFAULT_ANIME_LOOK } from "@/engine/animeLook";
+import { DEFAULT_POST_FX } from "@/engine/postFx";
 import type {
   BiomeType,
   EnvironmentConfig,
   GeoRegionRecord,
+  SceneRenderConfig,
   WeatherType,
 } from "@/engine/types";
 
-type SubTab = "light" | "vfx" | "audio" | "globe";
+type SubTab = "light" | "vfx" | "audio" | "globe" | "anime";
+
+const PETALS_DEFAULT: SceneRenderConfig["petals"] = {
+  enabled: true,
+  count: 620,
+  area: 16,
+  height: 9,
+  colorA: "#ffc7dd",
+  colorB: "#fff3f7",
+};
 
 const TIME_PRESETS: Array<{
   id: EnvironmentConfig["timePreset"];
@@ -153,14 +165,37 @@ export function WorldPanel({ engine }: { engine: UfuqEngine | null }) {
 
   const tabs: Array<{ id: SubTab; label: string; icon: typeof Sun }> = [
     { id: "light", label: "إضاءة", icon: Sun },
+    { id: "anime", label: "أنمي", icon: Sparkles },
     { id: "vfx", label: "مؤثرات", icon: Flame },
     { id: "audio", label: "صوت 3D", icon: Volume2 },
     { id: "globe", label: "الأرض", icon: Globe2 },
   ];
 
+  /** Style edits go to the doc *and* live to the engine, which diffs its own signature. */
+  function updateRender(fn: (r: SceneRenderConfig) => void) {
+    mutateScene((d) => {
+      if (!d.render) {
+        d.render = engine?.getRenderConfig() ?? {
+          mode: "anime",
+          anime: structuredClone(DEFAULT_ANIME_LOOK),
+          postFx: structuredClone(DEFAULT_POST_FX),
+          petals: { ...PETALS_DEFAULT },
+          toneMapping: "neutral",
+          exposure: 1.05,
+        };
+      }
+      fn(d.render);
+      engine?.setRenderConfig(structuredClone(d.render));
+    });
+  }
+
+  const rnd = scene.render;
+  const anime = rnd?.anime ?? DEFAULT_ANIME_LOOK;
+  const isAnime = (rnd?.mode ?? "pbr") === "anime";
+
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-4 gap-1.5">
+      <div className="grid grid-cols-5 gap-1.5">
         {tabs.map((t) => {
           const Icon = t.icon;
           const active = sub === t.id;
@@ -661,6 +696,155 @@ export function WorldPanel({ engine }: { engine: UfuqEngine | null }) {
               {adding ? "جارٍ الحفظ..." : "تثبيت على الكرة الأرضية"}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* ANIME LOOK */}
+      {sub === "anime" && (
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-semibold text-slate-300">نمط التظليل</div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {([
+                ["pbr", "واقعي (PBR)"],
+                ["anime", "أنمي (Cel)"],
+              ] as const).map(([m, label]) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() =>
+                    updateRender((r) => {
+                      r.mode = m;
+                      r.toneMapping = m === "anime" ? "neutral" : "aces";
+                    })
+                  }
+                  className={`h-8 rounded-lg text-[11px] border transition ${
+                    (rnd?.mode ?? "pbr") === m
+                      ? "bg-fuchsia-500 text-slate-950 border-fuchsia-300 font-bold"
+                      : "bg-white/5 text-slate-300 border-white/10"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[10px] leading-relaxed text-slate-500">
+              نمط الأنمي يستبدل الخامات بمنحدر سلّي، ويضيف حدودًا حبرية، ويُفعّل سلسلة
+              التجميل (باقة/تدرّج/أشرطة). الأصول المستوردة بلا خامة تُلوَّن من الهيكل العظمي.
+            </p>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex justify-between text-[11px]">
+              <span className="text-slate-300">عدد درجات الظل (Cel bands)</span>
+              <span className="font-mono text-fuchsia-300" dir="ltr">
+                {anime.celBands}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={2}
+              max={4}
+              step={1}
+              value={anime.celBands}
+              onChange={(e) =>
+                updateRender((r) => {
+                  r.anime.celBands = Number(e.target.value);
+                })
+              }
+              className="studio-slider"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex justify-between text-[11px]">
+              <span className="text-slate-300">سماكة الحدّ الحبري</span>
+              <span className="font-mono text-fuchsia-300" dir="ltr">
+                {(anime.outlineWidth * 1000).toFixed(1)}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={0.014}
+              step={0.0005}
+              value={anime.outlineWidth}
+              onChange={(e) =>
+                updateRender((r) => {
+                  r.anime.outlineWidth = Number(e.target.value);
+                })
+              }
+              className="studio-slider"
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5">
+            {([
+              ["outline", "الحدود"],
+              ["zonePaint", "تلوين الهيكل"],
+              ["eyes", "عيون أنمي"],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() =>
+                  updateRender((r) => {
+                    r.anime[key] = !r.anime[key];
+                  })
+                }
+                className={`h-8 rounded-lg text-[11px] border transition ${
+                  anime[key]
+                    ? "bg-cyan-400 text-slate-950 border-cyan-300 font-bold"
+                    : "bg-white/5 text-slate-300 border-white/10"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-semibold text-slate-300">لوحة الألوان</div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {([
+                ["hair", "الشعر"],
+                ["skin", "البشرة"],
+                ["garment", "الثوب"],
+                ["gear", "القفازات"],
+                ["accent", "لمسة"],
+                ["line", "الخط"],
+              ] as const).map(([key, label]) => (
+                <label key={key} className="flex flex-col items-center gap-1">
+                  <input
+                    type="color"
+                    value={anime.palette[key]}
+                    onChange={(e) =>
+                      updateRender((r) => {
+                        r.anime.palette[key] = e.target.value;
+                      })
+                    }
+                    className="w-full h-8 rounded-lg bg-black/40 border border-white/10"
+                  />
+                  <span className="text-[10px] text-slate-400">{label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {isAnime && (
+            <button
+              type="button"
+              onClick={() => {
+                updateRender((r) => {
+                  r.anime = structuredClone(DEFAULT_ANIME_LOOK);
+                });
+                showToast("أُعيدت إعدادات الأنمي إلى الأصل", "info");
+              }}
+              className="w-full h-8 rounded-lg bg-white/5 border border-white/10 text-slate-300 text-[11px]"
+            >
+              استعادة الافتراضي
+            </button>
+          )}
         </div>
       )}
     </div>
