@@ -1,0 +1,166 @@
+{
+  "durationSec": 19.8667,
+  "fps": 24,
+  "renderMode": "anime",
+  "celBands": 3,
+  "outlineWidth": 0.006,
+  "letterbox": 0.115,
+  "entity": {
+    "id": "ent-anime-hero",
+    "modelUrl": "/models/prisma-hero.glb",
+    "clip": "Animation",
+    "syncToTimeline": true,
+    "rootMotion": "inPlace",
+    "targetSizeM": 1.75
+  },
+  "cuts": [
+    {
+      "id": "cut-1",
+      "time": 0,
+      "cameraId": "cam-wide",
+      "label": "افتتاحية",
+      "transitionSec": 0.9
+    },
+    {
+      "id": "cut-2",
+      "time": 3.4,
+      "cameraId": "cam-face",
+      "label": "اقتراب الوجه",
+      "transitionSec": 0.75
+    },
+    {
+      "id": "cut-3",
+      "time": 6.6,
+      "cameraId": "cam-low",
+      "label": "زاوية منخفضة",
+      "transitionSec": 0.05
+    },
+    {
+      "id": "cut-4",
+      "time": 9.8,
+      "cameraId": "cam-profile",
+      "label": "جانبي",
+      "transitionSec": 0.7
+    },
+    {
+      "id": "cut-5",
+      "time": 13.2,
+      "cameraId": "cam-over",
+      "label": "خلف الكتف",
+      "transitionSec": 0.8
+    },
+    {
+      "id": "cut-6",
+      "time": 16.4,
+      "cameraId": "cam-hands",
+      "label": "اليدان",
+      "transitionSec": 0.6
+    }
+  ],
+  "keyframeCount": 28,
+  "eventCount": 5,
+  "shots": [
+    {
+      "id": "cam-wide",
+      "name": "لقطة واسعة — 3/4",
+      "time": 0,
+      "position": [
+        1.85,
+        1.38,
+        3.15
+      ],
+      "target": [
+        0,
+        0.92,
+        0
+      ],
+      "fov": 36,
+      "lensMm": 28
+    },
+    {
+      "id": "cam-face",
+      "name": "دفع نحو الوجه (85mm)",
+      "time": 3.4,
+      "position": [
+        0.62,
+        1.6,
+        1.72
+      ],
+      "target": [
+        0.04,
+        1.5,
+        0
+      ],
+      "fov": 21,
+      "lensMm": 85
+    },
+    {
+      "id": "cam-low",
+      "name": "زاوية منخفضة بطولية",
+      "time": 6.6,
+      "position": [
+        1.15,
+        0.42,
+        2.35
+      ],
+      "target": [
+        0,
+        1.18,
+        0
+      ],
+      "fov": 31,
+      "lensMm": 35
+    },
+    {
+      "id": "cam-profile",
+      "name": "جانبي متوسط (50mm)",
+      "time": 9.8,
+      "position": [
+        3.5,
+        1.32,
+        0.5
+      ],
+      "target": [
+        0,
+        1.02,
+        0
+      ],
+      "fov": 32,
+      "lensMm": 50
+    },
+    {
+      "id": "cam-over",
+      "name": "من خلف الكتف",
+      "time": 13.2,
+      "position": [
+        -0.52,
+        1.66,
+        -1.28
+      ],
+      "target": [
+        0.02,
+        1.42,
+        0.06
+      ],
+      "fov": 26,
+      "lensMm": 60
+    },
+    {
+      "id": "cam-hands",
+      "name": "تفاصيل اليدين",
+      "time": 16.4,
+      "position": [
+        0.78,
+        0.72,
+        1.32
+      ],
+      "target": [
+        0.08,
+        0.92,
+        0
+      ],
+      "fov": 26,
+      "lensMm": 70
+    }
+  ]
+}

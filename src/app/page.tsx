@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { ensureStudioSchema } from "@/db/bootstrap";
 import { assets, geoRegions, projects } from "@/db/schema";
 import { desc, sql } from "drizzle-orm";
 import { ProjectHubClient } from "@/components/ProjectHubClient";
@@ -7,6 +8,8 @@ import type { AssetRecord, ProjectSummary } from "@/engine/types";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
+  await ensureStudioSchema();
+
   const [projectRows, assetRows, regionCountRows] = await Promise.all([
     db
       .select()

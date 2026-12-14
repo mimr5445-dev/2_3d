@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { db } from "./index";
+import { ensureStudioSchema } from "./bootstrap";
 import { assets, geoRegions, projects, renderJobs } from "./schema";
 import {
   BUILTIN_ASSETS,
@@ -8,9 +9,13 @@ import {
   createDesertOpsScene,
   createTokyoScene,
 } from "../engine/presets";
+import { createAnimeHeroScene } from "../engine/animeScenario";
 
 async function seed() {
   console.log("🌱 Seeding UFUQ Engine database...");
+
+  // Safe to run against a virgin database: the tables are created if missing.
+  await ensureStudioSchema();
 
   for (const asset of BUILTIN_ASSETS) {
     await db
@@ -109,6 +114,22 @@ async function seed() {
       fps: 30,
       isFeatured: false,
       sceneData: createTokyoScene(),
+    },
+    {
+      id: "proj-anime-hero",
+      slug: "anime-hero-spectrum",
+      title: "طيف البطل — مشهد أنمي",
+      description:
+        "الشخصية المستوردة من Prisma3D (31 عظمة، مقطع 19.87 ثانية، 23,880 مفتاحاً) داخل سيناريو أنمي من ست لقطات: تظليل Cel بثلاث درجات، حدود حبرية، تلوين المناطق عبر العظام، بتلات ساكورا، وشرائط سينمائية. حركة الجذر ملغاة لتتحرك الكاميرا بدل الممثل.",
+      thumbnailUrl: "/images/scene-anime-hero.png",
+      biome: "urban" as const,
+      locationName: "سطح طوكيو — الغسق",
+      latitude: 35.69,
+      longitude: 139.7,
+      durationSec: 20,
+      fps: 24,
+      isFeatured: true,
+      sceneData: createAnimeHeroScene(),
     },
   ];
 

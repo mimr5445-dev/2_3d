@@ -1,0 +1,21 @@
+import { readFileSync } from "node:fs";
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
+const buf = readFileSync("public/models/prisma-hero.glb");
+const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+const gltf: any = await new Promise((res, rej) => new GLTFLoader().parse(ab, "", res, rej));
+const cloned = SkeletonUtils.clone(gltf.scene);
+let m: any = null;
+cloned.traverse((o: any) => { if (o.isSkinnedMesh) m = o; });
+console.log("cloned is SkinnedMesh:", m instanceof THREE.SkinnedMesh);
+console.log("cloned skeleton bones:", m.skeleton?.bones?.length, m.skeleton?.bones?.[0]?.name);
+const g = m.geometry;
+console.log("attrs:", Object.keys(g.attributes));
+console.log("skinIndex getComponent(0,0):", g.getAttribute("skinIndex")?.getComponent(0,0));
+console.log("THREE.SkinnedMesh === same class:", (THREE as any).SkinnedMesh.name);
+// call the real function
+const mod = await import("../src/engine/animeLook.js");
+const box = new THREE.Box3().setFromBufferAttribute(g.getAttribute("position"));
+const ok = mod.paintSkeletalZones(m, mod.ANIME_PALETTE_DEFAULT, box);
+console.log("paintSkeletalZones ->", ok, "userData:", JSON.stringify(m.userData.animeZones));

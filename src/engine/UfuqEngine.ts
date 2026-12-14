@@ -13,6 +13,20 @@ import { UfuqVfxEngine } from "./vfxEngine";
 import { UfuqPhysicsEngine } from "./physicsEngine";
 import { buildTerrain, sampleTerrainHeight, type BuiltTerrain } from "./terrainBuilder";
 import { UfuqGlobeView } from "./globeView";
+import {
+  applyAnimeLook,
+  createAnimeLightRig,
+  createPetalField,
+  DEFAULT_ANIME_LOOK,
+  disposeAnimeLook,
+  updateAnimeFace,
+  type AnimeLightRig,
+  type AnimeLookConfig,
+  type AnimeLookHandle,
+  type AnimePalette,
+  type PetalField,
+} from "./animeLook";
+import { DEFAULT_POST_FX, UfuqPostFx, type PostFxConfig } from "./postFx";
 import type {
   BiomeType,
   CameraShot,
@@ -23,7 +37,9 @@ import type {
   QualityTier,
   RuntimeEntityInfo,
   SceneEntity,
+  SceneRenderConfig,
   TimelineKeyframe,
+  ToneMappingMode,
   UfuqSceneDocument,
   Vec3,
   ViewMode,
@@ -49,6 +65,14 @@ interface LoadedEntityRuntime {
   nodeNames: string[];
   footstepPhase: number;
   selectionBox: THREE.BoxHelper;
+  /** Cel-shading handle (toon materials, ink hulls, painted zones) for this instance. */
+  anime: AnimeLookHandle | null;
+  /** Root bone used for root-motion extraction (hip / pelvis / first skin joint). */
+  rootBone: THREE.Object3D | null;
+  /** Root bone position in `root` space at bind time — the reference for inPlace mode. */
+  bindRootLocal: Vec3 | null;
+  /** The normalisation offset applied to `model`, so we can add the correction to it. */
+  modelBasePos: Vec3;
 }
 
 function easeValue(t: number, mode: TimelineKeyframe["easing"]): number {
@@ -95,6 +119,12 @@ export class UfuqEngine {
   private dracoLoader: DRACOLoader;
   private gltfCache = new Map<string, Promise<GLTF>>();
 
+  // Cinematic style layer (anime cel look + post chain)
+  private postFx: UfuqPostFx | null = null;
+  private renderConfig: SceneRenderConfig | null = null;
+  private petalField: PetalField | null = null;
+  private animeLights: AnimeLightRig | null = null;
+
   private entities = new Map<string, LoadedEntityRuntime>();
   private loadingIds = new Set<string>();
   private sceneDoc: UfuqSceneDocument | null = null;
@@ -111,6 +141,9 @@ export class UfuqEngine {
   private freeCamera = false;
 
   // Smooth camera transition & shake
+  /** Active camera lock on an actor: the authored framing rides along with the entity. */
+  private follow: { entityId: string; anchor: THREE.Vector3; applied: THREE.Vector3 } | null = null;
+
   private camGoalPos: THREE.Vector3 | null = null;
   private camGoalTarget: THREE.Vector3 | null = null;
   private camGoalFov: number | null = null;
@@ -242,6 +275,7 @@ export class UfuqEngine {
         // Cancel automatic camera glide when user orbits manually
         this.camGoalPos = null;
         this.camGoalTarget = null;
+        this.follow = null; // a hand-held operator outranks the actor lock
         if (this.viewMode === "scene") {
           this.freeCamera = true;
         }
@@ -332,6 +366,7 @@ export class UfuqEngine {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.postFx?.resize(w, h, this.renderer.getPixelRatio());
   }
 
   private onPointerDown = (e: PointerEvent): void => {
@@ -443,6 +478,8 @@ export class UfuqEngine {
 
   public loadScene(doc: UfuqSceneDocument): void {
     this.sceneDoc = doc;
+    // Style layer first: entities spawned below must read the render mode at clone time.
+    this.applyRenderConfig(doc.render ?? null);
     this.applyEnvironment(doc.environment);
     this.physics.setGravity(doc.physics.gravityY);
     this.audio.applyConfig(doc.audio);
@@ -522,7 +559,19 @@ export class UfuqEngine {
     let p = this.gltfCache.get(url);
     if (!p) {
       p = new Promise<GLTF>((resolve, reject) => {
-        this.gltfLoader.load(url, resolve, undefined, reject);
+        this.gltfLoader.load(
+          url,
+          resolve,
+          undefined,
+          (err) => {
+            // Do NOT leave a rejected promise in the cache: one transient failure
+            // (dev-server reload, 404 during an upload, abort on unmount) would
+            // poison this model URL for the whole session and every retry would
+            // resolve to the same error without ever hitting the network again.
+            this.gltfCache.delete(url);
+            reject(err);
+          }
+        );
       });
       this.gltfCache.set(url, p);
     }
@@ -570,10 +619,14 @@ export class UfuqEngine {
       const jointBaseEuler = new Map<string, THREE.Euler>();
       let boneCount = 0;
       let triangleCount = 0;
+      let firstBone: THREE.Object3D | null = null;
 
       cloned.traverse((obj) => {
         if (obj.name) nodeNames.push(obj.name);
-        if ((obj as THREE.Bone).isBone) boneCount++;
+        if ((obj as THREE.Bone).isBone) {
+          boneCount++;
+          if (!firstBone) firstBone = obj;
+        }
         if ((obj as THREE.Mesh).isMesh) {
           const mesh = obj as THREE.Mesh;
           mesh.castShadow = true;
@@ -612,6 +665,17 @@ export class UfuqEngine {
         }
       });
 
+      // ── Cel-shading pass ───────────────────────────────────────────────────
+      // Runs after materials are cloned (so overrides stay per-instance) and after the
+      // bounding-box normalisation (so ink hulls never inflate the fit), but before the
+      // runtime is registered. Texture-less imports like the Prisma3D hero depend on
+      // this: without it they render as an unlit grey mannequin.
+      const animeCfg = this.resolveAnimeConfig(ent);
+      const animeHandle = animeCfg.enabled ? applyAnimeLook(cloned, animeCfg) : null;
+      (cloned.userData as { animeSignature?: string }).animeSignature = animeCfg.enabled
+        ? `on:${animeCfg.celBands}:${animeCfg.outline}:${animeCfg.outlineWidth}:${animeCfg.zonePaint}:${animeCfg.eyes}:${JSON.stringify(animeCfg.palette)}`
+        : "off";
+
       // Bind mechanical joint nodes
       for (const j of ent.joints) {
         const node = cloned.getObjectByName(j.nodeName);
@@ -632,6 +696,26 @@ export class UfuqEngine {
           clips.set(name, clip);
           actions.set(name, mixer.clipAction(clip));
         }
+      }
+
+      // ── Root-motion reference ────────────────────────────────────────────────
+      // Captured in `root` space, so entity rotation/scale can never corrupt it. The
+      // Prisma3D hero carries ≈17 m of authored forward travel inside its clip; a director
+      // who wants to place the actor with timeline keyframes needs that delta stripped.
+      let rootBone: THREE.Object3D | null = null;
+      for (const candidate of nodeNames) {
+        if (/^(mixamorig[:_]?hips?|hip|pelvis|cog|root)$|hips$/i.test(candidate)) {
+          rootBone = cloned.getObjectByName(candidate) ?? null;
+          if (rootBone) break;
+        }
+      }
+      let bindRootLocal: Vec3 | null = null;
+      rootBone ??= firstBone;
+      if (rootBone) {
+        cloned.updateMatrixWorld(true);
+        root.updateMatrixWorld(true);
+        const local = root.worldToLocal(rootBone.getWorldPosition(new THREE.Vector3()));
+        bindRootLocal = [local.x, local.y, local.z];
       }
 
       // Skeleton helper (optional toggle)
@@ -673,6 +757,10 @@ export class UfuqEngine {
         nodeNames,
         footstepPhase: 0,
         selectionBox,
+        anime: animeHandle,
+        rootBone,
+        bindRootLocal,
+        modelBasePos: [cloned.position.x, cloned.position.y, cloned.position.z],
       };
 
       this.entities.set(ent.id, rt);
@@ -736,6 +824,8 @@ export class UfuqEngine {
 
     if (JSON.stringify(prevMat) !== JSON.stringify(ent.materialOverride)) {
       this.applyEntityMaterial(rt, ent);
+      // palette / style / outline live in materialOverride too
+      this.restyleEntity(rt);
     }
 
     if (
@@ -777,6 +867,143 @@ export class UfuqEngine {
     rt.selectionBox.update();
   }
 
+  /**
+   * Decide the cel-look settings for one entity: the scene sets the house style, a per-entity
+   * `materialOverride.style` wins (so a robot can stay PBR inside an anime scene).
+   */
+  private resolveAnimeConfig(ent: SceneEntity): AnimeLookConfig {
+    const sceneAnime = this.renderConfig?.anime ?? DEFAULT_ANIME_LOOK;
+    const sceneMode = this.renderConfig?.mode ?? "pbr";
+    const ov = ent.materialOverride;
+    const enabled = ov?.style
+      ? ov.style === "anime"
+      : sceneMode === "anime" && sceneAnime.enabled;
+    const palette: AnimePalette = { ...sceneAnime.palette, ...(ov?.palette ?? {}) };
+    return {
+      ...sceneAnime,
+      enabled,
+      palette,
+      outlineWidth: ov?.outlineWidth ?? sceneAnime.outlineWidth,
+    };
+  }
+
+  /** Build/tear down the whole cinematic style layer and refresh every live entity. */
+  public applyRenderConfig(cfg: SceneRenderConfig | null): void {
+    this.renderConfig = cfg ? structuredClone(cfg) : null;
+    const mode = cfg?.mode ?? "pbr";
+
+    // Tone mapping: ACES crushes the flat saturated cel palette, Neutral keeps it.
+    if (this.renderer) {
+      const map: Record<ToneMappingMode, THREE.ToneMapping> = {
+        aces: THREE.ACESFilmicToneMapping,
+        neutral: THREE.NeutralToneMapping,
+        reinhard: THREE.ReinhardToneMapping,
+        linear: THREE.LinearToneMapping,
+        agx: THREE.AgXToneMapping,
+      };
+      this.renderer.toneMapping =
+        map[cfg?.toneMapping ?? (mode === "anime" ? "neutral" : "aces")] ?? THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = cfg?.exposure ?? this.sceneDoc?.environment.exposure ?? 1.05;
+      if (mode === "anime" && !this.postFx) {
+        this.postFx = new UfuqPostFx(this.renderer, this.scene, this.camera);
+        this.postFx.resize(
+          this.container.clientWidth || 640,
+          this.container.clientHeight || 480,
+          this.renderer.getPixelRatio()
+        );
+      }
+    }
+    this.postFx?.setConfig({
+      ...DEFAULT_POST_FX,
+      ...(cfg?.postFx ?? {}),
+      enabled: mode === "anime" && (cfg?.postFx.enabled ?? true),
+    });
+
+    // Anime rim/fill rig. The key light stays the scene sun (one shadow map, not two).
+    if (mode === "anime" && !this.animeLights) {
+      this.animeLights = createAnimeLightRig();
+      this.animeLights.key.visible = false;
+      this.scene.add(this.animeLights.group);
+    } else if (mode !== "anime" && this.animeLights) {
+      this.scene.remove(this.animeLights.group);
+      this.animeLights = null;
+    }
+
+    // Sakura / dust-mote atmosphere
+    const petals = cfg?.petals;
+    if (mode === "anime" && petals?.enabled) {
+      if (!this.petalField) {
+        this.petalField = createPetalField({
+          count: petals.count,
+          area: petals.area,
+          height: petals.height,
+          colorA: petals.colorA,
+          colorB: petals.colorB,
+        });
+        this.scene.add(this.petalField.points);
+      }
+    } else if (this.petalField) {
+      this.scene.remove(this.petalField.points);
+      this.petalField.dispose();
+      this.petalField = null;
+    }
+
+    for (const rt of this.entities.values()) {
+      this.restyleEntity(rt);
+    }
+  }
+
+  /** Re-run the cel pass only when the effective settings actually changed. */
+  private restyleEntity(rt: LoadedEntityRuntime): void {
+    const cfg = this.resolveAnimeConfig(rt.config);
+    const signature = cfg.enabled
+      ? `on:${cfg.celBands}:${cfg.outline}:${cfg.outlineWidth}:${cfg.zonePaint}:${cfg.eyes}:${JSON.stringify(cfg.palette)}`
+      : "off";
+    const prev = (rt.model.userData as { animeSignature?: string }).animeSignature ?? null;
+    if (prev === signature && Boolean(rt.anime) === cfg.enabled) return;
+
+    if (rt.anime) {
+      disposeAnimeLook(rt.model, rt.anime);
+      rt.anime = null;
+    }
+    (rt.model.userData as { animeSignature?: string }).animeSignature = signature;
+    rt.anime = applyAnimeLook(rt.model, cfg);
+  }
+
+  public getRenderConfig(): SceneRenderConfig | null {
+    return this.renderConfig ? structuredClone(this.renderConfig) : null;
+  }
+
+  /** UI-facing patch entry point (Studio panels toggle style bits live). */
+  public setRenderConfig(patch: Partial<SceneRenderConfig>): void {
+    const base: SceneRenderConfig =
+      this.renderConfig ?? {
+        mode: "anime",
+        anime: { ...DEFAULT_ANIME_LOOK },
+        postFx: { ...DEFAULT_POST_FX },
+        petals: {
+          enabled: true,
+          count: 620,
+          area: 16,
+          height: 9,
+          colorA: "#ffc7dd",
+          colorB: "#fff3f7",
+        },
+        toneMapping: "neutral",
+        exposure: 1.05,
+      };
+    const next: SceneRenderConfig = {
+      ...base,
+      ...patch,
+      anime: { ...base.anime, ...(patch.anime ?? {}), palette: { ...base.anime.palette, ...(patch.anime?.palette ?? {}) } },
+      postFx: { ...base.postFx, ...(patch.postFx ?? {}) },
+      petals: { ...base.petals, ...(patch.petals ?? {}) },
+    };
+    this.applyRenderConfig(next);
+    if (this.sceneDoc) this.sceneDoc.render = next;
+    this.bus.emit({ type: "scene:style", time: this.currentTime, data: { mode: next.mode } });
+  }
+
   private applyEntityMaterial(rt: LoadedEntityRuntime, ent: SceneEntity): void {
     const ov = ent.materialOverride;
     if (!ov) return;
@@ -788,16 +1015,26 @@ export class UfuqEngine {
       const mesh = obj as THREE.Mesh;
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const m of mats) {
-        if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
-          const std = m as THREE.MeshStandardMaterial;
-          if (ov.tintColor) std.color.set(ov.tintColor);
-          if (ov.metalness !== undefined) std.metalness = ov.metalness;
-          if (ov.roughness !== undefined) std.roughness = ov.roughness;
-          if (ov.emissiveIntensity !== undefined) {
-            std.emissiveIntensity = ov.emissiveIntensity;
-          }
-          std.needsUpdate = true;
+        const mat = m as THREE.MeshStandardMaterial | THREE.MeshToonMaterial;
+        // After the cel pass a mesh carries MeshToonMaterial, which has no metalness/roughness.
+        // Tint stays valid because it multiplies the painted vertex colours.
+        const isSupported =
+          (mat as THREE.MeshStandardMaterial).isMeshStandardMaterial ||
+          (mat as THREE.MeshToonMaterial).isMeshToonMaterial;
+        if (!isSupported) continue;
+        // Ink hulls are deliberately excluded — they must stay the palette's line colour.
+        if (obj.userData.isAnimeOutline) continue;
+        if (ov.tintColor) mat.color.set(ov.tintColor);
+        if (ov.metalness !== undefined && "metalness" in mat) {
+          (mat as THREE.MeshStandardMaterial).metalness = ov.metalness;
         }
+        if (ov.roughness !== undefined && "roughness" in mat) {
+          (mat as THREE.MeshStandardMaterial).roughness = ov.roughness;
+        }
+        if (ov.emissiveIntensity !== undefined && mat.emissive) {
+          mat.emissiveIntensity = ov.emissiveIntensity;
+        }
+        mat.needsUpdate = true;
       }
     });
   }
@@ -866,6 +1103,11 @@ export class UfuqEngine {
       this.selectedEntityId = null;
     }
     rt.mixer?.stopAllAction();
+    // Ink hulls share the original geometry — detach them before the tree goes away.
+    if (rt.anime) {
+      disposeAnimeLook(rt.model, rt.anime);
+      rt.anime = null;
+    }
     this.scene.remove(rt.root);
     this.scene.remove(rt.selectionBox);
     if (rt.skeletonHelper) this.scene.remove(rt.skeletonHelper);
@@ -948,6 +1190,19 @@ export class UfuqEngine {
     this.freeCamera = false;
     const goalPos = new THREE.Vector3(...shot.position);
     const goalTarget = new THREE.Vector3(...shot.target);
+
+    // `followEntityId` used to be inert metadata; honouring it means a shot survives an
+    // actor that moves (root motion preserved, or a timeline position track) — the camera
+    // keeps its composition instead of losing the subject off-frame.
+    const followed = shot.followEntityId ? this.entities.get(shot.followEntityId) : null;
+    this.follow =
+      followed && shot.followEntityId
+        ? {
+            entityId: shot.followEntityId,
+            anchor: followed.root.position.clone(),
+            applied: new THREE.Vector3(0, 0, 0),
+          }
+        : null;
     if (instant || !this.controls) {
       this.camera.position.copy(goalPos);
       this.controls?.target.copy(goalTarget);
@@ -1182,6 +1437,37 @@ export class UfuqEngine {
             this.camera.position.set(v[0], v[1], v[2]);
             this.camGoalPos = null;
           }
+          // Continuous aim + zoom: without these a "shot" can only teleport, never dolly
+          // or push in — the two moves that carry almost all cinematic weight.
+          if (prev.property === "target" && Array.isArray(prev.value) && Array.isArray(next.value)) {
+            const v = lerpVec3(prev.value, next.value, u);
+            if (this.controls) {
+              this.controls.target.set(v[0], v[1], v[2]);
+            }
+            this.camGoalTarget = null;
+          }
+          if (prev.property === "fov" && typeof prev.value === "number" && typeof next.value === "number") {
+            // Keyframe value is vertical FOV in degrees (the Timeline panel authors it directly).
+            this.camera.fov = THREE.MathUtils.lerp(prev.value, next.value, u);
+            this.camera.updateProjectionMatrix();
+            this.camGoalFov = null;
+          }
+        }
+      } else if (prev.targetType === "environment" && this.sceneDoc) {
+        // Golden-hour drift inside a single shot (sunElevation / ambientIntensity / exposure)
+        const envProp = prev.property;
+        if (
+          typeof prev.value === "number" &&
+          typeof next.value === "number" &&
+          (envProp === "sunElevation" || envProp === "ambientIntensity" || envProp === "exposure")
+        ) {
+          const env = this.sceneDoc.environment;
+          const v = THREE.MathUtils.lerp(prev.value, next.value, u);
+          if (envProp === "sunElevation") env.sunElevation = v;
+          else if (envProp === "ambientIntensity") env.ambientIntensity = v;
+          else env.exposure = v;
+          // Re-seed the sky/sun/fog from the animated environment.
+          this.applyEnvironment(env);
         }
       }
     }
@@ -1242,10 +1528,15 @@ export class UfuqEngine {
   // Real PNG Screenshot capture
   public captureScreenshot(): string | null {
     if (!this.renderer) return null;
-    this.renderer.render(
-      this.viewMode === "globe" ? this.globe.scene : this.scene,
-      this.camera
-    );
+    if (this.viewMode === "scene" && this.renderConfig?.mode === "anime" && this.postFx) {
+      // Grab the graded frame (bloom + letterbox) — a raw renderer.render() would drop it.
+      this.postFx.renderFrame();
+    } else {
+      this.renderer.render(
+        this.viewMode === "globe" ? this.globe.scene : this.scene,
+        this.camera
+      );
+    }
     return this.renderer.domElement.toDataURL("image/png");
   }
 
@@ -1338,7 +1629,54 @@ export class UfuqEngine {
       if (!rt.config.visible) continue;
 
       if (rt.mixer) {
-        rt.mixer.update(dt);
+        const sync = Boolean(rt.config.animation.syncToTimeline) && this.isPlaying;
+        const clipName = rt.currentClip;
+        const action = clipName ? rt.actions.get(clipName) : null;
+        const clip = clipName ? rt.clips.get(clipName) : null;
+        if (sync && action && clip) {
+          // Directed scenario: the pose has to land on the exact frame the cut expects,
+          // so the master timeline drives the action clock instead of the mixer free-running.
+          const offset = rt.config.animation.clipOffsetSec ?? 0;
+          const raw = this.currentTime * rt.config.animation.speed + offset;
+          action.enabled = true;
+          action.paused = true;
+          action.time = rt.config.animation.loop
+            ? ((raw % clip.duration) + clip.duration) % clip.duration
+            : THREE.MathUtils.clamp(raw, 0, clip.duration);
+          rt.mixer.update(0);
+        } else {
+          if (action && action.paused) action.paused = false;
+          rt.mixer.update(dt);
+        }
+
+        // Root-motion extraction: cancel the clip's authored horizontal travel so the
+        // actor stays exactly where the director parked them (vertical bob is kept —
+        // killing it would float the character off the ground).
+        if (
+          rt.config.animation.rootMotion === "inPlace" &&
+          rt.rootBone &&
+          rt.bindRootLocal
+        ) {
+          rt.root.updateMatrixWorld(true);
+          const now = rt.root.worldToLocal(rt.rootBone.getWorldPosition(new THREE.Vector3()));
+          const dx = now.x - rt.bindRootLocal[0];
+          const dz = now.z - rt.bindRootLocal[2];
+          rt.model.position.set(
+            rt.modelBasePos[0] - dx,
+            rt.modelBasePos[1],
+            rt.modelBasePos[2] - dz
+          );
+        } else if (
+          rt.config.animation.rootMotion !== "inPlace" &&
+          rt.modelBasePos &&
+          (rt.model.position.x !== rt.modelBasePos[0] || rt.model.position.z !== rt.modelBasePos[2])
+        ) {
+          rt.model.position.set(
+            rt.modelBasePos[0],
+            rt.modelBasePos[1],
+            rt.modelBasePos[2]
+          );
+        }
       }
 
       // Sync dynamic rigid body back to visual mesh
@@ -1461,7 +1799,33 @@ export class UfuqEngine {
       this.globe.update(dt);
     }
 
+    // 4b. Anime eye pass: the discs are flat, so keep them only while the face is
+    // genuinely turned toward the lens (see updateAnimeFace).
+    if (this.renderConfig?.mode === "anime") {
+      for (const rt of this.entities.values()) {
+        if (rt.anime?.face) updateAnimeFace(rt.anime.face, this.camera.position);
+      }
+    }
+
     // 5. Smooth camera glide & shake
+    // Actor lock first: translate the whole authored framing by whatever the subject moved
+    // this frame, so the glide below eases toward the *shifted* goal.
+    if (this.follow) {
+      const rt = this.entities.get(this.follow.entityId);
+      if (rt) {
+        const delta = rt.root.position.clone().sub(this.follow.anchor);
+        const step = delta.clone().sub(this.follow.applied);
+        if (step.lengthSq() > 1e-8) {
+          this.camera.position.add(step);
+          if (this.controls) this.controls.target.add(step);
+          if (this.camGoalPos) this.camGoalPos.add(step);
+          if (this.camGoalTarget) this.camGoalTarget.add(step);
+          this.follow.applied.copy(delta);
+        }
+      } else {
+        this.follow = null;
+      }
+    }
     if (this.camGoalPos && this.controls) {
       const k = 1 - Math.exp(-this.camLerpSpeed * dt);
       this.camera.position.lerp(this.camGoalPos, k);
@@ -1502,12 +1866,21 @@ export class UfuqEngine {
       [0, 1, 0]
     );
 
-    // 6. Render
+    // Falling petals follow the scene wind so a still frame still reads as motion
+    if (this.petalField) {
+      this.petalField.update(dt, this.currentTime, this.sceneDoc?.environment.windSpeed ?? 4);
+    }
+
+    // 6. Render (composer path adds bloom + grade + letterbox for the anime style)
     if (this.renderer) {
-      this.renderer.render(
-        this.viewMode === "globe" ? this.globe.scene : this.scene,
-        this.camera
-      );
+      const useComposer =
+        this.viewMode === "scene" && this.renderConfig?.mode === "anime" && Boolean(this.postFx);
+      if (!(useComposer && this.postFx?.render(dt))) {
+        this.renderer.render(
+          this.viewMode === "globe" ? this.globe.scene : this.scene,
+          this.camera
+        );
+      }
     }
 
     // Undo shake offset so OrbitControls stays centered
@@ -1558,6 +1931,17 @@ export class UfuqEngine {
     this.transformControls?.dispose();
     this.controls?.dispose();
     for (const id of [...this.entities.keys()]) this.removeEntityRuntime(id);
+    if (this.petalField) {
+      this.scene.remove(this.petalField.points);
+      this.petalField.dispose();
+      this.petalField = null;
+    }
+    if (this.animeLights) {
+      this.scene.remove(this.animeLights.group);
+      this.animeLights = null;
+    }
+    this.postFx?.dispose();
+    this.postFx = null;
     this.terrain?.dispose();
     this.vfx.dispose();
     this.physics.dispose();

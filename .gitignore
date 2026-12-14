@@ -1,0 +1,30 @@
+# dependencies
+node_modules/
+
+# build output
+.next/
+out/
+build/
+next-env.d.ts
+
+# env
+.env
+.env*
+!.env.example
+
+# misc
+.DS_Store
+*.log
+.vercel
+
+# ts
+*.tsbuildinfo
+
+# runtime uploads (never commit user files)
+public/uploads/
+
+# raw connector drops (source assets live in public/models after import)
+google_drive/
+
+# per-frame proof renders; keep the contact sheets, gifs and shot plans
+output/*-f[0-9]*.png

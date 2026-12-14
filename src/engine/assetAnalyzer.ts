@@ -8,16 +8,42 @@ import type {
 } from "./types";
 
 interface GltfJsonLike {
-  nodes?: Array<{ name?: string; children?: number[]; mesh?: number; skin?: number }>;
+  nodes?: Array<{
+    name?: string;
+    children?: number[];
+    mesh?: number;
+    skin?: number;
+    translation?: number[];
+    extras?: Record<string, unknown>;
+  }>;
   meshes?: Array<{
     name?: string;
     primitives?: Array<{ indices?: number; attributes?: Record<string, number> }>;
     extras?: { targetNames?: string[] };
   }>;
-  accessors?: Array<{ count?: number }>;
-  skins?: Array<{ joints?: number[]; name?: string }>;
-  materials?: Array<{ name?: string; pbrMetallicRoughness?: unknown }>;
-  animations?: Array<{ name?: string }>;
+  accessors?: Array<{
+    count?: number;
+    type?: string;
+    min?: number[];
+    max?: number[];
+  }>;
+  skins?: Array<{ joints?: number[]; name?: string; skeleton?: number }>;
+  materials?: Array<{
+    name?: string;
+    pbrMetallicRoughness?: unknown;
+    doubleSided?: boolean;
+    alphaMode?: string;
+    emissiveTexture?: unknown;
+    normalTexture?: unknown;
+    pbrMetallicRoughnessBaseColorTexture?: unknown;
+  }>;
+  images?: Array<{ uri?: string; bufferView?: number }>;
+  textures?: Array<{ source?: number }>;
+  animations?: Array<{
+    name?: string;
+    channels?: Array<{ target?: { node?: number; path?: string } }>;
+    samplers?: Array<{ input?: number; output?: number; interpolation?: string }>;
+  }>;
   extensionsUsed?: string[];
   extensionsRequired?: string[];
 }
@@ -255,6 +281,64 @@ export function analyzeGltfJson(
   ];
   const hasDraco = exts.includes("KHR_draco_mesh_compression");
   const hasPBR = materials.some((m) => Boolean(m.pbrMetallicRoughness));
+
+  // ── Texture / integrity probes ───────────────────────────────────────────────
+  // `hasPBR` alone is misleading: a mobile exporter (Prisma3D and friends) happily
+  // writes a pbrMetallicRoughness block with zero images attached, which the old note
+  // reported as "realistic PBR materials" while the mesh renders flat grey.
+  const imageCount = (json.images ?? []).length;
+  const textureCount = (json.textures ?? []).length;
+  const hasTextures = imageCount > 0 || textureCount > 0;
+  const untexturedMaterials = materials.filter(
+    (m) =>
+      !m.pbrMetallicRoughnessBaseColorTexture &&
+      !m.emissiveTexture &&
+      !m.normalTexture &&
+      // baseColorTexture lives one level deeper; check the raw block too
+      !JSON.stringify(m).includes("baseColorTexture")
+  ).length;
+  const doubleSidedCount = materials.filter((m) => m.doubleSided).length;
+
+  let vertexCount = 0;
+  for (const m of meshes) {
+    for (const p of m.primitives ?? []) {
+      const posIdx = p.attributes?.POSITION;
+      if (typeof posIdx === "number") vertexCount += accessors[posIdx]?.count ?? 0;
+    }
+  }
+
+  // Clip timing straight from the input accessors' max — no buffer decoding needed.
+  const clipDurations: number[] = [];
+  let keyframeCount = 0;
+  const channelPaths = new Set<string>();
+  for (const anim of json.animations ?? []) {
+    let dur = 0;
+    for (const s of anim.samplers ?? []) {
+      const input = typeof s.input === "number" ? accessors[s.input] : undefined;
+      if (input?.max?.length) dur = Math.max(dur, input.max[0]);
+      const output = typeof s.output === "number" ? accessors[s.output] : undefined;
+      if (output?.count) keyframeCount += output.count;
+    }
+    for (const ch of anim.channels ?? []) channelPaths.add(ch.target?.path ?? "");
+    clipDurations.push(Number(dur.toFixed(4)));
+  }
+
+  // How far the geometry sits from the world origin in its own bind space.
+  // Prisma3D authored this hero at z≈17, which silently breaks any camera that
+  // assumes origin-placed assets, so the engine must re-centre (and the report say so).
+  let offOriginM = 0;
+  let bindHeight = 0;
+  for (const m of meshes) {
+    for (const p of m.primitives ?? []) {
+      const posIdx = p.attributes?.POSITION;
+      const acc = typeof posIdx === "number" ? accessors[posIdx] : undefined;
+      if (!acc?.min?.length || !acc?.max?.length) continue;
+      const c = [0, 1, 2].map((i) => (acc.min![i] + acc.max![i]) / 2);
+      offOriginM = Math.max(offOriginM, Math.hypot(c[0], c[1], c[2]));
+      bindHeight = Math.max(bindHeight, acc.max![1] - acc.min![1]);
+    }
+  }
+
   const detectedJoints = detectJointsFromNodeNames(nodeNames);
 
   const lower = fileName.toLowerCase();
@@ -305,11 +389,43 @@ export function analyzeGltfJson(
       `اقترح المحلل الذكي ${detectedJoints.length} مفصلًا ميكانيكيًا مستقلًا قابلًا للتحكم والدوران.`
     );
   }
-  if (hasPBR) {
-    notesAr.push("خامات فيزيائية واقعية (PBR Metallic-Roughness) مفعّلة.");
+  if (hasPBR && hasTextures) {
+    notesAr.push("خامات فيزيائية واقعية (PBR Metallic-Roughness) مع صور ملمسية مرفقة.");
+  } else if (hasPBR && !hasTextures) {
+    notesAr.push(
+      "⚠ الخامات معرّفة (PBR) لكن **لا توجد أي صور ملمسية** (0 صور / 0 خامة ملمس): السطح سيظهر بلون مسطح واحد. أسلوب الأنمي (Cel + تلوين العظام) هو الأنسب لهذا الملف."
+    );
+  }
+  if (doubleSidedCount > 0) {
+    notesAr.push(
+      `${doubleSidedCount} خامة بوضع doubleSided — أي أن ترتيب رؤوس المثلثات غير متسق؛ يجب تعطيل Backface Culling وإلا اختفى جزء من الجسم.`,
+    );
+  }
+  if (offOriginM > 1) {
+    notesAr.push(
+      `الهندسة مؤلَّفة على بُعد ≈${offOriginM.toFixed(1)}م من نقطة الأصل (تصدير Prisma3D). المحرك يعيد توسيطها ويرسّي قدميها على الأرض تلقائياً عند الاستيراد.`,
+    );
+  }
+  if (clipDurations.length > 0) {
+    notesAr.push(
+      `مدد المقاطع: ${clipDurations.map((d) => `${d.toFixed(2)}s`).join("، ")} — ${keyframeCount} مفتاحاً إجمالاً${
+        channelPaths.size ? ` على مسارات ${[...channelPaths].join("، ")}` : ""
+      }.`,
+    );
+  }
+  if (!hasDraco && vertexCount > 12000) {
+    notesAr.push(
+      `${vertexCount.toLocaleString("en-US")} رأس بدون ضغط Draco — يوصى بـ meshopt/draco للنشر على الجوال.`,
+    );
   }
   if (hasDraco) {
     notesAr.push("النموذج مضغوط بتقنية Draco — فك ضغط WASM محلي سريع.");
+  }
+
+  // A measured bind-pose height beats the hardcoded 1.82 guess whenever the file
+  // carries a sane bounding box — that is what targetSizeM normalisation keys off.
+  if (bindHeight > 0.3 && bindHeight < 12) {
+    defaultSizeM = Number(bindHeight.toFixed(2));
   }
 
   return {
@@ -325,6 +441,16 @@ export function analyzeGltfJson(
     detectedJoints,
     hasDraco,
     hasPBR,
+    hasTextures,
+    imageCount,
+    textureCount,
+    untexturedMaterials,
+    doubleSidedMaterials: doubleSidedCount,
+    vertexCount,
+    keyframeCount,
+    clipDurations,
+    offOriginMeters: Number(offOriginM.toFixed(2)),
+    bindHeightM: Number(bindHeight.toFixed(2)),
     defaultSizeM,
     suggestedCategory,
     notesAr,

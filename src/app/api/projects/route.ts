@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
+import { ensureStudioSchema } from "@/db/bootstrap";
 import { projects } from "@/db/schema";
 import { desc, eq, ilike, and } from "drizzle-orm";
 import { z } from "zod";
 import crypto from "crypto";
 import { createBlankScene } from "@/engine/presets";
+import { safeThumbnailUrl, toLikePattern } from "@/lib/validation";
 import type { BiomeType } from "@/engine/types";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +20,7 @@ const createProjectSchema = z.object({
   longitude: z.number().min(-180).max(180).optional().default(35.1),
   durationSec: z.number().min(4).max(300).optional().default(20),
   fps: z.number().int().min(12).max(60).optional().default(30),
-  thumbnailUrl: z.string().optional(),
+  thumbnailUrl: safeThumbnailUrl.optional(),
 });
 
 const BIOME_THUMBS: Record<BiomeType, string> = {
@@ -30,13 +32,14 @@ const BIOME_THUMBS: Record<BiomeType, string> = {
 
 export async function GET(req: NextRequest) {
   try {
+    await ensureStudioSchema();
     const { searchParams } = new URL(req.url);
     const search = searchParams.get("search")?.trim();
     const biome = searchParams.get("biome")?.trim() as BiomeType | null;
 
     const conditions = [];
     if (search) {
-      conditions.push(ilike(projects.title, `%${search}%`));
+      conditions.push(ilike(projects.title, toLikePattern(search)));
     }
     if (biome && ["desert", "coastal", "alpine", "urban"].includes(biome)) {
       conditions.push(eq(projects.biome, biome));
@@ -79,6 +82,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    await ensureStudioSchema();
     const body = await req.json();
     const parsed = createProjectSchema.safeParse(body);
     if (!parsed.success) {
@@ -123,8 +127,8 @@ export async function POST(req: NextRequest) {
       {
         project: {
           ...created,
-          entityCount: created.sceneData.entities.length,
-          cameraCount: created.sceneData.cameras.length,
+          entityCount: created.sceneData?.entities?.length ?? 0,
+          cameraCount: created.sceneData?.cameras?.length ?? 0,
           createdAt: created.createdAt.toISOString(),
           updatedAt: created.updatedAt.toISOString(),
         },
