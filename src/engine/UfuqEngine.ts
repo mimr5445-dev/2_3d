@@ -124,6 +124,7 @@ export class UfuqEngine {
   private renderConfig: SceneRenderConfig | null = null;
   private petalField: PetalField | null = null;
   private animeLights: AnimeLightRig | null = null;
+  private petalSignature: string | null = null;
 
   private entities = new Map<string, LoadedEntityRuntime>();
   private loadingIds = new Set<string>();
@@ -929,10 +930,16 @@ export class UfuqEngine {
       this.animeLights = null;
     }
 
-    // Sakura / dust-mote atmosphere
+    // Sakura / dust-mote atmosphere. The field bakes its count into the geometry, so any
+    // edit to it has to rebuild — comparing only for existence left the sliders inert.
     const petals = cfg?.petals;
     if (mode === "anime" && petals?.enabled) {
-      if (!this.petalField) {
+      const signature = `${petals.count}:${petals.area}:${petals.height}:${petals.colorA}:${petals.colorB}`;
+      if (!this.petalField || this.petalSignature !== signature) {
+        if (this.petalField) {
+          this.scene.remove(this.petalField.points);
+          this.petalField.dispose();
+        }
         this.petalField = createPetalField({
           count: petals.count,
           area: petals.area,
@@ -941,11 +948,13 @@ export class UfuqEngine {
           colorB: petals.colorB,
         });
         this.scene.add(this.petalField.points);
+        this.petalSignature = signature;
       }
     } else if (this.petalField) {
       this.scene.remove(this.petalField.points);
       this.petalField.dispose();
       this.petalField = null;
+      this.petalSignature = null;
     }
 
     for (const rt of this.entities.values()) {
