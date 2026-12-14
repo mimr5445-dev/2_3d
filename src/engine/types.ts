@@ -384,6 +384,13 @@ export interface RenderJobRecord {
   status: "completed" | "queued";
   fileSizeKb: number;
   createdAt: string;
+  /** Stored file name once the artifact is uploaded; null on legacy rows. */
+  objectKey?: string | null;
+  mime?: string | null;
+  /** Server-computed: `/api/renders/<id>/file` when an objectKey exists. */
+  fileUrl?: string | null;
+  /** Server-probed: the bytes are actually retrievable on this instance right now. */
+  artifactReady?: boolean;
 }
 
 export interface EngineTelemetry {

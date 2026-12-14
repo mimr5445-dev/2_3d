@@ -21,6 +21,11 @@ import {
   suggestDirectorShots,
 } from "@/engine/smartDirector";
 import { formatNumber, formatSizeKb } from "@/lib/format";
+import {
+  approxDataUrlKb,
+  createRenderWithArtifact,
+  dataUrlToBlob,
+} from "@/lib/renderExport";
 import type { UfuqEngine } from "@/engine/UfuqEngine";
 import type { QualityTier } from "@/engine/types";
 
@@ -47,6 +52,12 @@ export function DirectorPanel({
     showToast,
   } = useStudioStore();
   const [sub, setSub] = useState<SubTab>("ai");
+  /** Inline preview of a stored export artifact — only one open at a time. */
+  const [preview, setPreview] = useState<{
+    id: string;
+    url: string;
+    kind: "webm" | "json" | "png";
+  } | null>(null);
 
   const suggestions = useMemo(
     () => (scene ? suggestDirectorShots(scene, selectedEntityId) : []),
@@ -81,22 +92,22 @@ export function DirectorPanel({
     a.download = `${project!.slug}-frame.png`;
     a.click();
 
-    const sizeKb = Math.round((dataUrl.length * 3) / 4 / 1024);
-    const res = await fetch("/api/renders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    const blob = dataUrlToBlob(dataUrl);
+    const { render, uploaded, error } = await createRenderWithArtifact(
+      {
         projectId: project!.id,
         title: `لقطة ثابتة — ${project!.title}`,
         format: "png",
         resolution: `${window.innerWidth}x${window.innerHeight}`,
         durationSec: 0,
-        fileSizeKb: sizeKb,
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      addRender(data.render);
+        fileSizeKb: approxDataUrlKb(dataUrl),
+      },
+      blob,
+      "png"
+    );
+    if (render) addRender(render);
+    if (!uploaded) {
+      showToast(`حُفظت اللقطة محليًا — تعذّر رفعها${error ? ` (${error})` : ""}`, "warn");
     }
     showToast("تم حفظ لقطة PNG بنجاح", "success");
   }
@@ -325,18 +336,85 @@ export function DirectorPanel({
                 <Film className="w-3.5 h-3.5 text-amber-400" />
                 سجل الإخراج ({renders.length})
               </div>
-              <div className="space-y-1 max-h-32 overflow-y-auto">
-                {renders.map((r) => (
-                  <div
-                    key={r.id}
-                    className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/4 text-[10px]"
-                  >
-                    <span className="text-slate-200 truncate">{r.title}</span>
-                    <span className="font-mono text-slate-400 shrink-0 mr-2" dir="ltr">
-                      {r.format.toUpperCase()} · {formatSizeKb(r.fileSizeKb)}
-                    </span>
-                  </div>
-                ))}
+              <div className="space-y-1 max-h-56 overflow-y-auto">
+                {renders.map((r) => {
+                  const playable = Boolean(r.fileUrl && r.artifactReady);
+                  const lost = Boolean(r.objectKey) && !playable;
+                  return (
+                    <div key={r.id} className="rounded-lg bg-white/4 text-[10px]">
+                      <div className="flex items-center justify-between px-2.5 py-1.5">
+                        <span className="text-slate-200 truncate">{r.title}</span>
+                        <span className="flex items-center gap-1.5 shrink-0 mr-2">
+                          <span className="font-mono text-slate-400" dir="ltr">
+                            {r.format.toUpperCase()} · {formatSizeKb(r.fileSizeKb)}
+                          </span>
+                          {playable && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreview(
+                                  preview?.id === r.id
+                                    ? null
+                                    : {
+                                        id: r.id,
+                                        url: r.fileUrl as string,
+                                        kind: r.format,
+                                      }
+                                )
+                              }
+                              className="h-5 px-1.5 rounded bg-cyan-500/20 border border-cyan-400/35 text-cyan-200"
+                            >
+                              {preview?.id === r.id ? "إخفاء" : "عرض"}
+                            </button>
+                          )}
+                          {playable && (
+                            <a
+                              href={r.fileUrl as string}
+                              download={`${r.id}.${r.format}`}
+                              className="h-5 px-1.5 rounded bg-white/5 border border-white/10 text-slate-300 inline-flex items-center"
+                            >
+                              <Download className="w-3 h-3" />
+                            </a>
+                          )}
+                        </span>
+                      </div>
+                      {lost && (
+                        <div className="px-2.5 pb-1.5 text-[10px] text-amber-300/80">
+                          السجل محفوظ لكن الملف لم يعد على هذه النسخة من الخادم
+                          {r.fileSizeKb === 0 ? " (لم يُرفع قط)" : ""}.
+                        </div>
+                      )}
+                      {!r.objectKey && !lost && (
+                        <div className="px-2.5 pb-1.5 text-[10px] text-slate-500">
+                          سجل قديم بلا ملف مرافق.
+                        </div>
+                      )}
+                      {preview?.id === r.id && (
+                        <div className="px-2.5 pb-2">
+                          {r.format === "webm" ? (
+                            <video
+                              src={preview.url}
+                              controls
+                              className="w-full rounded-lg border border-white/10 bg-black"
+                            />
+                          ) : r.format === "png" ? (
+                            <img
+                              src={preview.url}
+                              alt={r.title}
+                              className="w-full rounded-lg border border-white/10"
+                            />
+                          ) : (
+                            <iframe
+                              title={r.title}
+                              src={preview.url}
+                              className="w-full h-28 rounded-lg border border-white/10 bg-black/60"
+                            />
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}

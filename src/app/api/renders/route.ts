@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { ensureStudioSchema } from "@/db/bootstrap";
 import { renderJobs } from "@/db/schema";
+import { findStoredRenderFile } from "@/lib/storage";
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import crypto from "crypto";
@@ -28,9 +29,18 @@ export async function GET(req: NextRequest) {
       .where(projectId ? eq(renderJobs.projectId, projectId) : undefined)
       .orderBy(desc(renderJobs.createdAt))
       .limit(20);
-    return NextResponse.json({
-      renders: rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
-    });
+
+    // A row can carry an objectKey whose bytes are gone (ephemeral /tmp after a scale-in), so
+    // availability is probed per row instead of trusted from the column. The UI dims those.
+    const renders = await Promise.all(
+      rows.map(async (r) => ({
+        ...r,
+        createdAt: r.createdAt.toISOString(),
+        fileUrl: r.objectKey ? `/api/renders/${r.id}/file` : null,
+        artifactReady: r.objectKey ? Boolean(await findStoredRenderFile(r.id)) : false,
+      }))
+    );
+    return NextResponse.json({ renders });
   } catch (err) {
     console.error("GET /api/renders error:", err);
     return NextResponse.json(

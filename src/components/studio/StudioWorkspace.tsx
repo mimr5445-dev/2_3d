@@ -45,6 +45,7 @@ import { TimelinePanel } from "./TimelinePanel";
 import { WorldPanel } from "./WorldPanel";
 import { DirectorPanel } from "./DirectorPanel";
 import { BIOME_LABELS, formatTimecode } from "@/lib/format";
+import { createRenderWithArtifact } from "@/lib/renderExport";
 import type {
   AssetRecord,
   EngineTelemetry,
@@ -277,23 +278,27 @@ export function StudioWorkspace({
         setTimeout(() => URL.revokeObjectURL(url), 4000);
 
         const sizeKb = Math.max(1, Math.round(result.blob.size / 1024));
-        const res = await fetch("/api/renders", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+        // Upload the bytes as well as downloading them: without this the job row is a
+        // pointer to a file that only ever existed in this tab.
+        const { render, uploaded, error } = await createRenderWithArtifact(
+          {
             projectId: st.project.id,
             title: `فيديو سينمائي — ${st.project.title}`,
             format: "webm",
             resolution: `${window.innerWidth}x${window.innerHeight}`,
             durationSec: result.durationSec,
             fileSizeKb: sizeKb,
-          }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          addRender(data.render);
-        }
-        showToast(`تم تصدير الفيديو (${result.durationSec}s)`, "success");
+          },
+          result.blob,
+          "webm"
+        );
+        if (render) addRender(render);
+        showToast(
+          uploaded
+            ? `تم تصدير الفيديو (${result.durationSec}s) وحفظه في سجل الإخراج`
+            : `تم تصدير الفيديو (${result.durationSec}s) — تعذّر رفع الملف${error ? ` (${error})` : ""}`,
+          uploaded ? "success" : "warn"
+        );
       }
     }
   }, [addRender, setRecording, showToast]);

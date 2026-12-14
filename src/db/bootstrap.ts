@@ -76,8 +76,14 @@ const SCHEMA_STATEMENTS: string[] = [
   "duration_sec" real DEFAULT 0 NOT NULL,
   "status" text DEFAULT 'completed' NOT NULL,
   "file_size_kb" integer DEFAULT 0 NOT NULL,
+  "object_key" text,
+  "mime" text,
   "created_at" timestamp with time zone DEFAULT now() NOT NULL
 )`,
+  // CREATE TABLE IF NOT EXISTS never adds columns to a table that already exists, so any
+  // database seeded before artifact storage needs these backfilled explicitly.
+  `ALTER TABLE "render_jobs" ADD COLUMN IF NOT EXISTS "object_key" text`,
+  `ALTER TABLE "render_jobs" ADD COLUMN IF NOT EXISTS "mime" text`,
   // ADD CONSTRAINT has no IF NOT EXISTS, so guard it through the catalog.
   `DO $$ BEGIN
   IF NOT EXISTS (
@@ -118,29 +124,47 @@ export async function applyStudioSchema(client: Queryable): Promise<void> {
 }
 
 let pending: Promise<void> | null = null;
+let ensuredAt = 0;
 
 /**
- * Await this at the top of every handler that touches the database. It resolves
- * immediately after the first success; a failure is not cached, so the next
- * request retries instead of wedging the instance on a rejected promise.
+ * Schema additions (a new column) never reach a long-lived process if the first success is
+ * cached forever: the developer adds a column, reloads the page, and sees the old table shape
+ * with no error anywhere — which is precisely how the artifact upload looked like a silent
+ * no-op. Every statement above is idempotent (IF NOT EXISTS / ADD COLUMN IF NOT EXISTS /
+ * catalog-guarded constraint), so re-applying it on a TTL is cheap and self-healing.
+ */
+const RESYNC_AFTER_MS = 5 * 60 * 1000;
+
+async function runSchema(): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await applyStudioSchema(client);
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Await this at the top of every handler that touches the database. Concurrent cold starts
+ * share one in-flight run; a failure is not cached, so the next request retries instead of
+ * wedging the instance on a rejected promise.
  */
 export function ensureStudioSchema(): Promise<void> {
-  pending ??= (async () => {
-    const client = await pool.connect();
-    try {
-      await applyStudioSchema(client);
-    } finally {
-      client.release();
-    }
-  })().catch((error) => {
-    pending = null;
-    throw error;
-  });
+  if (pending && Date.now() - ensuredAt <= RESYNC_AFTER_MS) return pending;
 
-  return pending;
+  const run = runSchema().then(() => {
+    ensuredAt = Date.now();
+  });
+  pending = run;
+  // Clear only if nothing newer has taken over, so a retry storm cannot drop a live run.
+  run.catch(() => {
+    if (pending === run) pending = null;
+  });
+  return run;
 }
 
 /** Test seam: forget the cached result. */
 export function resetStudioSchemaCache(): void {
   pending = null;
+  ensuredAt = 0;
 }
