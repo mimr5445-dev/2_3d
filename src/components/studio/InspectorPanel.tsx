@@ -735,6 +735,102 @@ export function InspectorPanel({ engine }: { engine: UfuqEngine | null }) {
             </div>
           </div>
 
+          {/* PER-ENTITY CEL LOOK */}
+          <div className="space-y-1.5 pt-2 border-t border-white/8">
+            <div className="text-[11px] font-semibold text-slate-300">مظهر الأنمي لهذا العنصر</div>
+            <div className="grid grid-cols-3 gap-1">
+              {([
+                [undefined, "تلقائي"],
+                ["pbr", "واقعي"],
+                ["anime", "أنمي"],
+              ] as const).map(([v, label]) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() =>
+                    commit((d) => {
+                      d.materialOverride = { ...d.materialOverride, style: v };
+                    })
+                  }
+                  className={`h-8 rounded-lg text-[10px] border ${
+                    (entity.materialOverride?.style ?? null) === (v ?? null)
+                      ? "bg-fuchsia-500 text-slate-950 border-fuchsia-300 font-bold"
+                      : "bg-white/5 text-slate-300 border-white/10"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[10px] leading-relaxed text-slate-500">
+              «تلقائي» يتبع نمط المشهد. الباقي يفرض التظليل السلّي على هذا النموذج وحده —
+              مفيد لمقارنة وجهين على نفس الأصل.
+            </p>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex justify-between text-[11px]">
+              <span className="text-slate-300">حدّ هذا العنصر</span>
+              <span className="font-mono text-fuchsia-300" dir="ltr">
+                {entity.materialOverride?.outlineWidth !== undefined
+                  ? (entity.materialOverride.outlineWidth * 1000).toFixed(1)
+                  : "مشهد"}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={0.02}
+              step={0.0005}
+              value={entity.materialOverride?.outlineWidth ?? 0.0055}
+              onChange={(e) =>
+                commit((d) => {
+                  d.materialOverride = {
+                    ...d.materialOverride,
+                    outlineWidth: Number(e.target.value),
+                  };
+                })
+              }
+              className="studio-slider"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-semibold text-slate-300">
+              لوحة مناطق هذا النموذج
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {([
+                ["hair", "الشعر"],
+                ["skin", "البشرة"],
+                ["garment", "الثوب"],
+                ["gear", "القفازات"],
+              ] as const).map(([key, label]) => (
+                <label key={key} className="flex flex-col items-center gap-1">
+                  <input
+                    type="color"
+                    /* show the colour actually in force: override, else the scene palette */
+                    value={
+                      entity.materialOverride?.palette?.[key] ??
+                      scene?.render?.anime?.palette[key] ??
+                      "#888888"
+                    }
+                    onChange={(e) =>
+                      commit((d) => {
+                        d.materialOverride = {
+                          ...d.materialOverride,
+                          palette: { ...d.materialOverride?.palette, [key]: e.target.value },
+                        };
+                      })
+                    }
+                    className="w-full h-7 rounded-lg bg-black/40 border border-white/10"
+                  />
+                  <span className="text-[10px] text-slate-400">{label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
           <div className="space-y-1.5 pt-2 border-t border-white/8">
             <div className="flex items-center justify-between text-[11px]">
               <span className="font-semibold text-slate-300">الصوت المكاني 3D</span>

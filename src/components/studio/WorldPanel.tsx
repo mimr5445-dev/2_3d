@@ -191,6 +191,10 @@ export function WorldPanel({ engine }: { engine: UfuqEngine | null }) {
 
   const rnd = scene.render;
   const anime = rnd?.anime ?? DEFAULT_ANIME_LOOK;
+  // Read through these defaults so a scene with no render block yet still shows the values
+  // the engine will actually use, rather than sliders pinned at zero.
+  const post = rnd?.postFx ?? DEFAULT_POST_FX;
+  const petalsCfg = rnd?.petals ?? PETALS_DEFAULT;
   const isAnime = (rnd?.mode ?? "pbr") === "anime";
 
   return (
@@ -831,12 +835,105 @@ export function WorldPanel({ engine }: { engine: UfuqEngine | null }) {
             </div>
           </div>
 
+          <div className="space-y-1.5 pt-2 border-t border-white/8">
+            <div className="text-[11px] font-semibold text-slate-300">سلسلة التجميل</div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {([
+                ["enabled", "مفعّلة"],
+                ["bloom", "توهّج"],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() =>
+                    updateRender((r) => {
+                      r.postFx[key] = !(r.postFx[key] ?? true);
+                    })
+                  }
+                  className={`h-8 rounded-lg text-[11px] border transition ${
+                    post[key] ?? true
+                      ? "bg-fuchsia-500 text-slate-950 border-fuchsia-300 font-bold"
+                      : "bg-white/5 text-slate-300 border-white/10"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {([
+              ["letterbox", "الأشرطة السينمائية", 0, 0.3, 0.005, 3, (v: number) => (v * 100).toFixed(0)],
+              ["vignette", "تظليل الأطراف", 0, 1, 0.02, 2, (v: number) => v.toFixed(2)],
+              ["saturation", "تشبّع اللون", 0.6, 1.8, 0.02, 2, (v: number) => `${v.toFixed(2)}×`],
+              ["grain", "حبّ الفيلم", 0, 0.2, 0.005, 3, (v: number) => v.toFixed(3)],
+            ] as const).map(([key, label, min, max, step, dp, fmt]) => (
+              <div key={key} className="space-y-1">
+                <div className="flex justify-between text-[11px]">
+                  <span className="text-slate-300">{label}</span>
+                  <span className="font-mono text-fuchsia-300" dir="ltr">
+                    {fmt(post[key])}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={min}
+                  max={max}
+                  step={step}
+                  value={post[key]}
+                  onChange={(e) =>
+                    updateRender((r) => {
+                      r.postFx[key] = Number(e.target.value);
+                    })
+                  }
+                  className="studio-slider"
+                />
+              </div>
+            ))}
+          </div>
+
+          <div className="space-y-1.5 pt-2 border-t border-white/8">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-semibold text-slate-300">بتلات متطايرة</span>
+              <input
+                type="checkbox"
+                checked={petalsCfg.enabled}
+                onChange={(e) =>
+                  updateRender((r) => {
+                    r.petals.enabled = e.target.checked;
+                  })
+                }
+                className="accent-fuchsia-500"
+              />
+            </div>
+            <div className="space-y-1">
+              <div className="flex justify-between text-[11px]">
+                <span className="text-slate-300">عدد البتلات</span>
+                <span className="font-mono text-fuchsia-300" dir="ltr">
+                  {petalsCfg.count}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={2000}
+                step={20}
+                value={petalsCfg.count}
+                onChange={(e) =>
+                  updateRender((r) => {
+                    r.petals.count = Number(e.target.value);
+                  })
+                }
+                className="studio-slider"
+              />
+            </div>
+          </div>
+
           {isAnime && (
             <button
               type="button"
               onClick={() => {
                 updateRender((r) => {
                   r.anime = structuredClone(DEFAULT_ANIME_LOOK);
+                  r.postFx = structuredClone(DEFAULT_POST_FX);
                 });
                 showToast("أُعيدت إعدادات الأنمي إلى الأصل", "info");
               }}
