@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { db } from "@/db";
+import { ensureStudioSchema } from "@/db/bootstrap";
 import { assets, geoRegions, projects, renderJobs } from "@/db/schema";
 import { asc, desc, eq } from "drizzle-orm";
 import { StudioWorkspace } from "@/components/studio/StudioWorkspace";
@@ -19,6 +20,8 @@ export default async function StudioProjectPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ view?: string }>;
 }) {
+  await ensureStudioSchema();
+
   const { id } = await params;
   const sp = await searchParams;
 

@@ -36,6 +36,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { UfuqEngine } from "@/engine/UfuqEngine";
+import { createAnimeHeroScene } from "@/engine/animeScenario";
 import { useStudioStore, type StudioTab } from "@/store/studioStore";
 import { SceneOutlinerPanel } from "./SceneOutlinerPanel";
 import { AssetVaultPanel } from "./AssetVaultPanel";
@@ -115,6 +116,7 @@ export function StudioWorkspace({
     toast,
     initProject,
     mutateScene,
+    setScene,
     updateEntity,
     setActiveTab,
     toggleTab,
@@ -310,6 +312,30 @@ export function StudioWorkspace({
   const handleGizmo = (mode: GizmoMode) => {
     setGizmoMode(mode);
     engineRef.current?.setGizmoMode(mode);
+  };
+
+  /**
+   * Load the directed anime scenario onto the live stage without needing a seeded project:
+   * one click gives the imported Prisma3D hero its six-shot cinematic pass and starts playback.
+   */
+  const handleLoadAnimeScenario = () => {
+    const doc = createAnimeHeroScene();
+    setScene(doc, true);
+    if (viewMode === "globe") {
+      setViewMode("scene");
+      engineRef.current?.setViewMode("scene", regions, {
+        lat: doc.geo.latitude,
+        lon: doc.geo.longitude,
+      });
+    }
+    engineRef.current?.loadScene(structuredClone(doc));
+    engineRef.current?.setQuality("cinematic");
+    setGizmoMode("select");
+    window.setTimeout(() => {
+      engineRef.current?.play();
+      setPlayback(true);
+    }, 900);
+    showToast("تم تحميل سيناريو «طيف البطل» — ٦ لقطات على مقطع ١٩.٨٧ ثانية", "success");
   };
 
   const selectedRegion = regions.find((r) => r.id === selectedRegionId) ?? null;
@@ -514,6 +540,14 @@ export function StudioWorkspace({
           </div>
 
           <div className="rounded-xl studio-glass p-1 flex flex-col gap-1">
+            <button
+              type="button"
+              onClick={handleLoadAnimeScenario}
+              title="تحميل سيناريو الأنمي (البطل المستورد)"
+              className="w-9 h-9 rounded-lg flex items-center justify-center text-fuchsia-300 hover:bg-fuchsia-500/20"
+            >
+              <Sparkles className="w-4 h-4" />
+            </button>
             <button
               type="button"
               onClick={() => {

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
+import { ensureStudioSchema } from "@/db/bootstrap";
 import { renderJobs } from "@/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -18,6 +19,7 @@ const createRenderSchema = z.object({
 
 export async function GET(req: NextRequest) {
   try {
+    await ensureStudioSchema();
     const { searchParams } = new URL(req.url);
     const projectId = searchParams.get("projectId");
     const rows = await db
@@ -40,6 +42,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    await ensureStudioSchema();
     const body = await req.json();
     const parsed = createRenderSchema.safeParse(body);
     if (!parsed.success) {

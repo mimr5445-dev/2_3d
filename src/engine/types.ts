@@ -1,5 +1,33 @@
 export type Vec3 = [number, number, number];
 
+import type { AnimeLookConfig, AnimePalette } from "./animeLook";
+import type { PostFxConfig } from "./postFx";
+
+/**
+ * Scene-level rendering style. `mode: "anime"` swaps the whole shading chain:
+ * cel ramp + ink outlines + skeletal zone painting (see engine/animeLook.ts) and
+ * enables the bloom/grade/letterbox post chain (see engine/postFx.ts).
+ */
+export interface PetalFieldSettings {
+  enabled: boolean;
+  count: number;
+  area: number;
+  height: number;
+  colorA: string;
+  colorB: string;
+}
+
+export type ToneMappingMode = "aces" | "neutral" | "reinhard" | "linear" | "agx";
+
+export interface SceneRenderConfig {
+  mode: "pbr" | "anime";
+  anime: AnimeLookConfig;
+  postFx: PostFxConfig;
+  petals: PetalFieldSettings;
+  toneMapping: ToneMappingMode;
+  exposure: number;
+}
+
 export type BiomeType = "desert" | "coastal" | "alpine" | "urban";
 export type WeatherType = "clear" | "dust_storm" | "rain" | "snow";
 export type QualityTier = "low" | "medium" | "cinematic";
@@ -59,6 +87,11 @@ export interface EntityMaterialOverride {
   roughness?: number;
   emissiveIntensity?: number;
   targetNode?: string;
+  /** Per-entity cel-look override; falls back to the scene's render.anime settings. */
+  style?: "pbr" | "anime";
+  /** Override the anime colour zones (hair/skin/garment/gear) for this character. */
+  palette?: Partial<AnimePalette>;
+  outlineWidth?: number;
 }
 
 export interface EntityAnimationState {
@@ -69,6 +102,20 @@ export interface EntityAnimationState {
   crossfadeSec: number;
   morphTargets: Record<string, number>;
   showSkeleton: boolean;
+  /**
+   * Scrub the skeletal clip from the master timeline instead of free-running the mixer.
+   * A directed scenario needs this: the pose must land on the exact frame the cut expects.
+   */
+  syncToTimeline?: boolean;
+  /**
+   * "preserve" keeps the clip's authored root motion, "inPlace" strips the root bone's
+   * horizontal delta every frame so the director can move the actor with the timeline.
+   * The Prisma3D hero walks ≈17 m forward inside its clip, which no origin-framed camera
+   * can follow, so the anime scenario runs it inPlace and authors the approach itself.
+   */
+  rootMotion?: "preserve" | "inPlace";
+  /** Skip forward inside the clip (seconds) — used to start on a strong beat. */
+  clipOffsetSec?: number;
 }
 
 export interface EntityAudioState {
@@ -152,6 +199,8 @@ export type KeyframeProperty =
   | "fov"
   | "target"
   | "sunElevation"
+  | "ambientIntensity"
+  | "exposure"
   | "jointRpm";
 
 export interface TimelineKeyframe {
@@ -222,6 +271,8 @@ export interface UfuqSceneDocument {
   activeCameraId: string;
   vfxEmitters: VfxEmitterConfig[];
   timeline: TimelineDocument;
+  /** Optional cinematic style layer — absent means the classic PBR path. */
+  render?: SceneRenderConfig;
   geo: {
     locationName: string;
     latitude: number;
@@ -255,6 +306,18 @@ export interface AssetAnalysis {
   detectedJoints: DetectedJointSuggestion[];
   hasDraco: boolean;
   hasPBR: boolean;
+  /** --- integrity probes added for texture-less / off-origin mobile exports --- */
+  hasTextures?: boolean;
+  imageCount?: number;
+  textureCount?: number;
+  untexturedMaterials?: number;
+  doubleSidedMaterials?: number;
+  vertexCount?: number;
+  keyframeCount?: number;
+  clipDurations?: number[];
+  /** distance of the authored geometry from the world origin, in metres */
+  offOriginMeters?: number;
+  bindHeightM?: number;
   defaultSizeM: number;
   suggestedCategory: AssetCategory;
   notesAr: string[];
@@ -358,6 +421,7 @@ export interface EngineEventPayload {
     | "entity:transformed"
     | "globe:select"
     | "globe:land"
+    | "scene:style"
     | "telemetry:update"
     | "log:info";
   time: number;
