@@ -10,6 +10,8 @@ import {
   createTokyoScene,
 } from "../engine/presets";
 import { createAnimeHeroScene } from "../engine/animeScenario";
+import { storeRenderFile } from "../lib/storage";
+import { eq } from "drizzle-orm";
 
 async function seed() {
   console.log("🌱 Seeding UFUQ Engine database...");
@@ -141,6 +143,9 @@ async function seed() {
   }
   console.log(`  ✓ ${seededProjects.length} flagship cinematic projects ready`);
 
+  const demoBundle = createDesertOpsScene();
+  const demoBytes = new TextEncoder().encode(JSON.stringify(demoBundle, null, 2));
+
   await db
     .insert(renderJobs)
     .values({
@@ -151,9 +156,23 @@ async function seed() {
       resolution: "1280x720",
       durationSec: 24,
       status: "completed",
-      fileSizeKb: 18,
+      fileSizeKb: Math.max(1, Math.round(demoBytes.byteLength / 1024)),
     })
     .onConflictDoNothing({ target: renderJobs.id });
+
+  // Give the demo row a real artifact: the export log opens with something playable instead
+  // of a job whose file never existed. Storage may be unwritable (read-only FS, no UPLOADS_DIR)
+  // — that must not fail the seed, since a metadata-only row is still a valid legacy state.
+  try {
+    const stored = await storeRenderFile("render-demo-1", ".json", demoBytes);
+    await db
+      .update(renderJobs)
+      .set({ objectKey: stored.fileName, mime: "application/json" })
+      .where(eq(renderJobs.id, "render-demo-1"));
+    console.log(`  ✓ demo export artifact stored (${stored.fileName})`);
+  } catch (err) {
+    console.warn("  · demo export artifact skipped:", (err as Error).message);
+  }
 
   console.log("✅ UFUQ Engine seed complete.");
   process.exit(0);
