@@ -103,7 +103,12 @@ type Zone = keyof Pick<AnimePalette, "hair" | "skin" | "garment" | "garmentShade
  * so the skeleton doubles as a UV-free material map: anything weighted mostly to a hand bone
  * is glove/gear, a foot bone is a boot, head+top is hair-or-skin by bind height.
  */
-function zoneFromBone(name: string, relHeight: number): Zone | null {
+/**
+ * Exported for tests: the *ordering* of this chain is load-bearing, not just its patterns. A
+ * generic `head|skull|top|jaw` arm placed before the specific limb arms relabelled collar and
+ * shoulder vertices as hair on the 31-bone rig, which is what made the zone census wrong.
+ */
+export function zoneFromBone(name: string, relHeight: number): Zone | null {
   const n = name.toLowerCase();
   // Order matters: "leftUpperArm" must not be caught by the shoulder test, and
   // hands/boots are checked first so a wrist vertex never reads as torso.
