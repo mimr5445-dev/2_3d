@@ -8,6 +8,7 @@ import { ensureStudioSchema } from "@/db/bootstrap";
 import { renderJobs } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { findStoredRenderFile, RENDER_MIME, storeRenderFile } from "@/lib/storage";
+import { contentRange, parseRange } from "@/lib/httpRange";
 
 export const dynamic = "force-dynamic";
 
@@ -61,31 +62,27 @@ export async function GET(
     const downloadName = `${id}${ext}`;
     const range = req.headers.get("range");
 
-    // Single-range only. Multi-range (multipart/byteranges) is not what a media element asks for.
-    const match = range ? /^bytes=(\d*)-(\d*)$/.exec(range.trim()) : null;
-    if (match) {
-      const start = match[1] ? Number(match[1]) : 0;
-      const end = match[2] ? Number(match[2]) : info.size - 1;
-      if (Number.isFinite(start) && Number.isFinite(end) && start <= end && start < info.size) {
-        const clipped = Math.min(end, info.size - 1);
-        const body = Readable.toWeb(
-          createReadStream(file.path, { start, end: clipped })
-        ) as ReadableStream;
-        return new NextResponse(body, {
-          status: 206,
-          headers: {
-            "Content-Type": file.mime,
-            "Content-Length": String(clipped - start + 1),
-            "Content-Range": `bytes ${start}-${clipped}/${info.size}`,
-            "Accept-Ranges": "bytes",
-            "Content-Disposition": `inline; filename="${downloadName}"`,
-            "Cache-Control": "private, max-age=300",
-          },
-        });
-      }
+    const plan = parseRange(range, info.size);
+    if (plan.kind === "unsatisfiable") {
       return new NextResponse(null, {
         status: 416,
         headers: { "Content-Range": `bytes */${info.size}` },
+      });
+    }
+    if (plan.kind === "partial") {
+      const body = Readable.toWeb(
+        createReadStream(file.path, { start: plan.start, end: plan.end })
+      ) as ReadableStream;
+      return new NextResponse(body, {
+        status: 206,
+        headers: {
+          "Content-Type": file.mime,
+          "Content-Length": String(plan.end - plan.start + 1),
+          "Content-Range": contentRange(plan.start, plan.end, info.size),
+          "Accept-Ranges": "bytes",
+          "Content-Disposition": `inline; filename="${downloadName}"`,
+          "Cache-Control": "private, max-age=300",
+        },
       });
     }
 
