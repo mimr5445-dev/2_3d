@@ -1,14 +1,28 @@
-import { db } from "@/db";
+import { db, isDatabaseConfigured } from "@/db";
+import { classifyDatabaseError } from "@/lib/apiError";
 import { ensureStudioSchema } from "@/db/bootstrap";
 import { assets, geoRegions, projects } from "@/db/schema";
 import { desc, sql } from "drizzle-orm";
 import { ProjectHubClient } from "@/components/ProjectHubClient";
+import { DatabaseSetupNotice } from "@/components/DatabaseSetupNotice";
 import type { AssetRecord, ProjectSummary } from "@/engine/types";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  await ensureStudioSchema();
+  // Fail with instructions rather than an exception: the error boundary can say nothing useful
+  // about a missing environment variable, and a throw here also poisons the Vercel deploy log.
+  if (!isDatabaseConfigured()) return <DatabaseSetupNotice />;
+
+  try {
+    await ensureStudioSchema();
+  } catch (err) {
+    // The schema probe is the cheapest place to learn the database is unreachable, wrong host,
+    // or demanding TLS. Anything after this point is a real query bug and should still surface.
+    const code = classifyDatabaseError(err);
+    if (code) return <DatabaseSetupNotice code={code} />;
+    throw err;
+  }
 
   const [projectRows, assetRows, regionCountRows] = await Promise.all([
     db

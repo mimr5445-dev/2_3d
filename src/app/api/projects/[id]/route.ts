@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { safeThumbnailUrl, sceneDocumentSchema } from "@/lib/validation";
 import type { UfuqSceneDocument } from "@/engine/types";
+import { databaseErrorResponse } from "@/lib/apiError";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,8 @@ export async function GET(
     });
   } catch (err) {
     console.error("GET /api/projects/[id] error:", err);
+    const dbError = databaseErrorResponse(err);
+    if (dbError) return dbError;
     return NextResponse.json({ error: "تعذّر جلب المشروع" }, { status: 500 });
   }
 }
@@ -110,6 +113,8 @@ export async function PATCH(
     });
   } catch (err) {
     console.error("PATCH /api/projects/[id] error:", err);
+    const dbError = databaseErrorResponse(err);
+    if (dbError) return dbError;
     return NextResponse.json({ error: "تعذّر حفظ المشروع" }, { status: 500 });
   }
 }
@@ -131,6 +136,8 @@ export async function DELETE(
     return NextResponse.json({ ok: true, id: deleted.id });
   } catch (err) {
     console.error("DELETE /api/projects/[id] error:", err);
+    const dbError = databaseErrorResponse(err);
+    if (dbError) return dbError;
     return NextResponse.json({ error: "تعذّر حذف المشروع" }, { status: 500 });
   }
 }

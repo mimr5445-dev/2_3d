@@ -8,6 +8,7 @@ import crypto from "crypto";
 import { createBlankScene } from "@/engine/presets";
 import { safeThumbnailUrl, toLikePattern } from "@/lib/validation";
 import type { BiomeType } from "@/engine/types";
+import { databaseErrorResponse } from "@/lib/apiError";
 
 export const dynamic = "force-dynamic";
 
@@ -73,6 +74,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ projects: summaries });
   } catch (err) {
     console.error("GET /api/projects error:", err);
+    const dbError = databaseErrorResponse(err);
+    if (dbError) return dbError;
     return NextResponse.json(
       { error: "تعذّر تحميل قائمة المشاريع" },
       { status: 500 }
@@ -137,6 +140,8 @@ export async function POST(req: NextRequest) {
     );
   } catch (err) {
     console.error("POST /api/projects error:", err);
+    const dbError = databaseErrorResponse(err);
+    if (dbError) return dbError;
     return NextResponse.json(
       { error: "تعذّر إنشاء المشروع الجديد" },
       { status: 500 }

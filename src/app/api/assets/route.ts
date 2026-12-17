@@ -4,6 +4,7 @@ import { ensureStudioSchema } from "@/db/bootstrap";
 import { assets } from "@/db/schema";
 import { desc, eq } from "drizzle-orm";
 import type { AssetCategory } from "@/engine/types";
+import { databaseErrorResponse } from "@/lib/apiError";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +36,8 @@ export async function GET(req: NextRequest) {
     });
   } catch (err) {
     console.error("GET /api/assets error:", err);
+    const dbError = databaseErrorResponse(err);
+    if (dbError) return dbError;
     return NextResponse.json(
       { error: "تعذّر تحميل مكتبة الأصول" },
       { status: 500 }

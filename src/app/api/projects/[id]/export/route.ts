@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { ensureStudioSchema } from "@/db/bootstrap";
 import { projects } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { databaseErrorResponse } from "@/lib/apiError";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +47,8 @@ export async function GET(
     });
   } catch (err) {
     console.error("GET /api/projects/[id]/export error:", err);
+    const dbError = databaseErrorResponse(err);
+    if (dbError) return dbError;
     return NextResponse.json({ error: "تعذّر تصدير المشروع" }, { status: 500 });
   }
 }

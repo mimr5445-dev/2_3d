@@ -4,6 +4,7 @@ import { ensureStudioSchema } from "@/db/bootstrap";
 import { projects } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import crypto from "crypto";
+import { databaseErrorResponse } from "@/lib/apiError";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +54,8 @@ export async function POST(
     );
   } catch (err) {
     console.error("POST /api/projects/[id]/duplicate error:", err);
+    const dbError = databaseErrorResponse(err);
+    if (dbError) return dbError;
     return NextResponse.json({ error: "تعذّر نسخ المشروع" }, { status: 500 });
   }
 }

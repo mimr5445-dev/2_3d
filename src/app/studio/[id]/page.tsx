@@ -1,9 +1,11 @@
 import { notFound } from "next/navigation";
-import { db } from "@/db";
+import { db, isDatabaseConfigured } from "@/db";
+import { classifyDatabaseError } from "@/lib/apiError";
 import { ensureStudioSchema } from "@/db/bootstrap";
 import { assets, geoRegions, projects, renderJobs } from "@/db/schema";
 import { asc, desc, eq } from "drizzle-orm";
 import { StudioWorkspace } from "@/components/studio/StudioWorkspace";
+import { DatabaseSetupNotice } from "@/components/DatabaseSetupNotice";
 import type {
   AssetRecord,
   GeoRegionRecord,
@@ -20,7 +22,17 @@ export default async function StudioProjectPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ view?: string }>;
 }) {
-  await ensureStudioSchema();
+  if (!isDatabaseConfigured()) return <DatabaseSetupNotice />;
+
+  try {
+    await ensureStudioSchema();
+  } catch (err) {
+    // The schema probe is the cheapest place to learn the database is unreachable, wrong host,
+    // or demanding TLS. Anything after this point is a real query bug and should still surface.
+    const code = classifyDatabaseError(err);
+    if (code) return <DatabaseSetupNotice code={code} />;
+    throw err;
+  }
 
   const { id } = await params;
   const sp = await searchParams;
