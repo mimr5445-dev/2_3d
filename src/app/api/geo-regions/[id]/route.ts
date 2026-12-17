@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { ensureStudioSchema } from "@/db/bootstrap";
 import { geoRegions } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { databaseErrorResponse } from "@/lib/apiError";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,8 @@ export async function DELETE(
     return NextResponse.json({ ok: true, id });
   } catch (err) {
     console.error("DELETE /api/geo-regions/[id] error:", err);
+    const dbError = databaseErrorResponse(err);
+    if (dbError) return dbError;
     return NextResponse.json({ error: "تعذّر حذف الموقع" }, { status: 500 });
   }
 }

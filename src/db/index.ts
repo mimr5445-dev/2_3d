@@ -9,6 +9,46 @@ const globalForDb = globalThis as typeof globalThis & {
 };
 
 /**
+ * Thrown instead of a generic Error when the app is asked for data it cannot reach because no
+ * connection string was ever configured. Routes map this to a 503 with setup instructions; a
+ * plain Error would surface as an anonymous "تعذّر التحميل" and send the operator hunting
+ * through server logs for what is really a one-line deployment setting.
+ */
+export class DatabaseNotConfiguredError extends Error {
+  readonly code = "DATABASE_NOT_CONFIGURED" as const;
+  constructor() {
+    super(
+      "DATABASE_URL is required. Set it in Vercel → Project → Settings → Environment Variables " +
+        "(target: Runtime at minimum) and redeploy.",
+    );
+    this.name = "DatabaseNotConfiguredError";
+  }
+}
+
+/** Cheap, side-effect-free check so pages can render guidance instead of throwing. */
+export function isDatabaseConfigured(): boolean {
+  return Boolean(process.env.DATABASE_URL);
+}
+
+/**
+ * Connection string, redacted. A Postgres URL embeds the password, so this exposes only the
+ * scheme, host, port and database name — enough to tell "wrong host" from "empty variable"
+ * without turning an error response into a credential leak.
+ */
+export function describeDatabaseTarget(): string | null {
+  const url = process.env.DATABASE_URL;
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    const database = parsed.pathname.replace(/^\//, "") || "(no database)";
+    return `${parsed.protocol.replace(":", "")}://${parsed.hostname}:${parsed.port || "5432"}/${database}`;
+  } catch {
+    // Not a URL — e.g. a libpq keyword string. Report only that it is set.
+    return "<unparseable connection string>";
+  }
+}
+
+/**
  * Creating the pool is a side effect that needs DATABASE_URL, so it must not run
  * at module scope: Next.js imports every route/page module during `next build`
  * ("Failed to collect page data"), and Vercel builds with no DATABASE_URL unless
@@ -19,10 +59,7 @@ function createPool(): Pool {
   const connectionString = process.env.DATABASE_URL;
 
   if (!connectionString) {
-    throw new Error(
-      "DATABASE_URL is required. Set it in Vercel → Project → Settings → Environment Variables " +
-        "(target: Runtime at minimum) and redeploy.",
-    );
+    throw new DatabaseNotConfiguredError();
   }
 
   // A serverless function can spawn many instances; an unbounded per-instance pool of 10 can

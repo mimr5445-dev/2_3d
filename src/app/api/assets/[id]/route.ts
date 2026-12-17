@@ -4,6 +4,7 @@ import { ensureStudioSchema } from "@/db/bootstrap";
 import { assets } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { removeStoredAssetFile } from "@/lib/storage";
+import { databaseErrorResponse } from "@/lib/apiError";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,8 @@ export async function DELETE(
     return NextResponse.json({ ok: true, id, fileRemoved: removedFile });
   } catch (err) {
     console.error("DELETE /api/assets/[id] error:", err);
+    const dbError = databaseErrorResponse(err);
+    if (dbError) return dbError;
     return NextResponse.json({ error: "تعذّر حذف الأصل" }, { status: 500 });
   }
 }

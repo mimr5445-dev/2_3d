@@ -8,6 +8,7 @@ import { ensureStudioSchema } from "@/db/bootstrap";
 import { assets } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { findStoredAssetFile } from "@/lib/storage";
+import { databaseErrorResponse } from "@/lib/apiError";
 
 export const dynamic = "force-dynamic";
 
@@ -74,6 +75,8 @@ export async function GET(
     });
   } catch (err) {
     console.error("GET /api/assets/[id]/file error:", err);
+    const dbError = databaseErrorResponse(err);
+    if (dbError) return dbError;
     return NextResponse.json({ error: "تعذّر جلب ملف الأصل" }, { status: 500 });
   }
 }

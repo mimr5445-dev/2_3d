@@ -7,6 +7,7 @@ import { assetFileUrl, storeAssetFile } from "@/lib/storage";
 import crypto from "crypto";
 import path from "path";
 import type { AssetCategory } from "@/engine/types";
+import { databaseErrorResponse } from "@/lib/apiError";
 
 export const dynamic = "force-dynamic";
 
@@ -116,6 +117,8 @@ export async function POST(req: NextRequest) {
     );
   } catch (err) {
     console.error("POST /api/assets/upload error:", err);
+    const dbError = databaseErrorResponse(err);
+    if (dbError) return dbError;
     return NextResponse.json(
       { error: "تعذّر رفع وتحليل الأصل ثلاثي الأبعاد" },
       { status: 500 }

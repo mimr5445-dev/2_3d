@@ -5,6 +5,7 @@ import { geoRegions } from "@/db/schema";
 import { asc } from "drizzle-orm";
 import { z } from "zod";
 import crypto from "crypto";
+import { databaseErrorResponse } from "@/lib/apiError";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,8 @@ export async function GET() {
     return NextResponse.json({ regions: rows });
   } catch (err) {
     console.error("GET /api/geo-regions error:", err);
+    const dbError = databaseErrorResponse(err);
+    if (dbError) return dbError;
     return NextResponse.json(
       { error: "تعذّر تحميل المناطق الجغرافية" },
       { status: 500 }
@@ -57,6 +60,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ region: created }, { status: 201 });
   } catch (err) {
     console.error("POST /api/geo-regions error:", err);
+    const dbError = databaseErrorResponse(err);
+    if (dbError) return dbError;
     return NextResponse.json(
       { error: "تعذّر إضافة الموقع الجغرافي" },
       { status: 500 }

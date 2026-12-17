@@ -6,6 +6,7 @@ import { findStoredRenderFile } from "@/lib/storage";
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import crypto from "crypto";
+import { databaseErrorResponse } from "@/lib/apiError";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +44,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ renders });
   } catch (err) {
     console.error("GET /api/renders error:", err);
+    const dbError = databaseErrorResponse(err);
+    if (dbError) return dbError;
     return NextResponse.json(
       { error: "تعذّر تحميل سجل التصدير" },
       { status: 500 }
@@ -72,6 +75,8 @@ export async function POST(req: NextRequest) {
     );
   } catch (err) {
     console.error("POST /api/renders error:", err);
+    const dbError = databaseErrorResponse(err);
+    if (dbError) return dbError;
     return NextResponse.json(
       { error: "تعذّر تسجيل عملية التصدير" },
       { status: 500 }

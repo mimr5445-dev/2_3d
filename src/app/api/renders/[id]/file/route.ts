@@ -9,6 +9,7 @@ import { renderJobs } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { findStoredRenderFile, RENDER_MIME, storeRenderFile } from "@/lib/storage";
 import { contentRange, parseRange } from "@/lib/httpRange";
+import { databaseErrorResponse } from "@/lib/apiError";
 
 export const dynamic = "force-dynamic";
 
@@ -99,6 +100,8 @@ export async function GET(
     });
   } catch (err) {
     console.error("GET /api/renders/[id]/file error:", err);
+    const dbError = databaseErrorResponse(err);
+    if (dbError) return dbError;
     return NextResponse.json({ error: "تعذّر قراءة ملف الإخراج" }, { status: 500 });
   }
 }
@@ -163,6 +166,8 @@ export async function PUT(
     );
   } catch (err) {
     console.error("PUT /api/renders/[id]/file error:", err);
+    const dbError = databaseErrorResponse(err);
+    if (dbError) return dbError;
     return NextResponse.json({ error: "تعذّر حفظ ملف الإخراج" }, { status: 500 });
   }
 }
