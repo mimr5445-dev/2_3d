@@ -2,6 +2,9 @@ name: Recover Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - arena/0a0e4897-2-3d
 
 permissions:
   actions: read
