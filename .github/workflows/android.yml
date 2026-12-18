@@ -12,6 +12,7 @@ jobs:
     env:
       ANDROID_HOME: /home/runner/android-sdk
       ANDROID_SDK_ROOT: /home/runner/android-sdk
+      ANDROID_USER_HOME: /home/runner/.android
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -54,6 +55,17 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
+      - name: Create disposable debug signing key
+        run: |
+          set -euo pipefail
+          mkdir -p "$ANDROID_USER_HOME"
+          keytool -genkeypair -noprompt \
+            -keystore "$ANDROID_USER_HOME/debug.keystore" \
+            -storepass android -keypass android \
+            -alias androiddebugkey \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA -keysize 2048 -validity 10000
+
       - name: Build debug APK
         working-directory: android
         run: |
@@ -67,6 +79,12 @@ jobs:
             done
           fi
           exit "$status"
+
+      - name: Verify APK signature
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs \
+            android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload Gradle log for diagnosis
         if: always()
