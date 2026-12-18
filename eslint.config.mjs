@@ -9,5 +9,13 @@ export default defineConfig([
       "@next/next/no-img-element": "off",
     },
   },
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", "public/draco/**"]),
+  globalIgnores([
+    ".next/**",
+    "out/**",
+    "build/**",
+    "mobile-dist/**",
+    "android/app/src/main/assets/**",
+    "next-env.d.ts",
+    "public/draco/**",
+  ]),
 ]);

@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* Vite keeps the shared React studio outside the mobile entry's source root.
+   Explicitly include it so the Android bundle retains the exact same design
+   system and responsive utility classes as the Next.js application. */
+@source "../";
+
 @theme inline {
   --font-sans: var(--font-arabic), "IBM Plex Sans Arabic", system-ui, sans-serif;
   --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;

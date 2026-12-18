@@ -4,8 +4,20 @@ node_modules/
 # build output
 .next/
 out/
+dist/
 build/
+.cache/
+mobile-dist/
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+android/**/*.iml
 next-env.d.ts
+
+# Android signing material must never be committed
+*.jks
+*.keystore
 
 # env
 .env

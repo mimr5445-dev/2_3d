@@ -14,9 +14,17 @@
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx src/db/seed.ts",
     "check:vercel": "npm run typecheck && env -u DATABASE_URL -u POSTGRES_URL next build",
-    "verify": "npm run lint && npm run typecheck && npm test"
+    "verify": "npm run lint && npm run typecheck && npm test",
+    "mobile:dev": "vite --config vite.config.ts",
+    "mobile:build": "vite build --config vite.config.ts",
+    "mobile:typecheck": "tsc --noEmit -p mobile/tsconfig.json",
+    "mobile:sync": "npm run mobile:build && cap sync android",
+    "android:build": "npm run mobile:sync && cd android && ./gradlew assembleDebug",
+    "verify:mobile": "npm run mobile:typecheck && npm run mobile:build"
   },
   "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
     "@types/three": "^0.187.0",
     "cannon-es": "^0.20.0",
     "dotenv": "17.3.1",
@@ -32,16 +40,20 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
     "@tailwindcss/postcss": "4.1.17",
+    "@tailwindcss/vite": "^4.1.17",
     "@types/node": "22.19.15",
     "@types/pg": "8.18.0",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "^5.1.4",
     "drizzle-kit": "0.31.10",
     "eslint": "9.39.4",
     "eslint-config-next": "16.4.6",
     "postcss": "8.5.23",
     "tailwindcss": "4.1.17",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vite": "^7.3.8"
   }
 }
