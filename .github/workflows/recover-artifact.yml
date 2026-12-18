@@ -27,8 +27,12 @@ jobs:
           gh run download 50237633451 --repo mimr5445-dev/2_3d \
             --name ufuq-android-debug --dir /tmp/ufuq-apk
           mkdir -p dist
-          find /tmp/ufuq-apk -type f -name '*.apk' -exec cp {} dist/ufuq-android-debug.apk \;
+          apk=$(find /tmp/ufuq-apk -type f -name 'app-debug.apk' -print -quit)
+          test -n "$apk"
+          cp "$apk" dist/ufuq-android-debug.apk
           test -s dist/ufuq-android-debug.apk
+          find /tmp/ufuq-apk -type f -printf '%P %s bytes\n' | sort > dist/recovery-manifest.txt
+          unzip -l "$apk" | grep -E 'META-INF/.*\.(RSA|DSA|EC|SF)$' || true
 
       - name: Store APK temporarily for sandbox retrieval
         run: |
