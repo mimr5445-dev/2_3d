@@ -56,7 +56,26 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
-        run: ./gradlew assembleDebug --stacktrace
+        run: |
+          set +e
+          ./gradlew assembleDebug --stacktrace > /tmp/ufuq-gradle.log 2>&1
+          status=$?
+          cat /tmp/ufuq-gradle.log
+          if [ "$status" -ne 0 ]; then
+            grep -E 'FAILURE|What went wrong|Could not|error:|error |Caused by|Exception|SDK location' /tmp/ufuq-gradle.log | tail -30 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          fi
+          exit "$status"
+
+      - name: Upload Gradle log for diagnosis
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ufuq-android-gradle-log
+          path: /tmp/ufuq-gradle.log
+          if-no-files-found: warn
+          retention-days: 3
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
