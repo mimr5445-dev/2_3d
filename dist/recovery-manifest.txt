@@ -1,2 +1,0 @@
-app-debug.apk 7246012 bytes
-Signature entries in selected APK:
