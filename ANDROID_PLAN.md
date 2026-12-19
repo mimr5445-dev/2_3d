@@ -41,8 +41,9 @@
 
 - [x] فحص البنية الحالية وتثبيت Capacitor وVite.
 - [x] تنفيذ الحزمة المحلية وغلاف Android.
-- [x] اختبارات الحزمة وbuild الويب (47 اختبارًا، TypeScript، ESLint، وبناء Next.js).
+- [x] اختبارات الحزمة وbuild الويب (52 اختبارًا، TypeScript، ESLint، وبناء Next.js).
 - [x] بناء APK debug والتحقق من توقيعه في workflow سحابي (APK Signature Scheme v2).
+- [x] تنفيذ شاشة الإصدارات والتحديث واختبار منطق Release وbuild Android.
 - [ ] تثبيت APK على جهاز Android فعلي وقياس الأداء عليه.
 - [x] إنشاء مفتاح release ثابت محليًا في `android/signing/`، مع استبعاده من Git.
 - [ ] بناء release وتوقيعه والتحقق منه على جهاز Android.
