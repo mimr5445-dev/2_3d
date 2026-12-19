@@ -107,6 +107,13 @@ export default function UpdateCenter() {
           <h1 className="text-xl font-bold">الإصدارات والتحديث</h1>
         </header>
 
+        <div className="rounded-xl border border-cyan-400/20 bg-cyan-400/5 p-3">
+          <p className="text-sm font-bold text-cyan-200">ما الجديد في 1.0.1؟</p>
+          <p className="mt-1 text-xs leading-5 text-slate-400">
+            تحسين شاشة التحديث وتجربة تثبيت APK من داخل التطبيق.
+          </p>
+        </div>
+
         <section className="studio-glass-strong rounded-2xl border border-white/10 p-5 space-y-4">
           <div className="flex items-center gap-3">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-500/15 text-amber-300">
