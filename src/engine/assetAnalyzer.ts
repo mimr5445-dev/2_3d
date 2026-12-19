@@ -1,3 +1,4 @@
+import { CHARACTER_METADATA_KEY } from "./character";
 import type {
   AssetAnalysis,
   AssetCategory,
@@ -59,6 +60,26 @@ const JOINT_RULES: Array<{
   maxDeg: number;
   confidence: number;
 }> = [
+  {
+    pattern: /^(Left|Right)Arm$/i,
+    kind: "arm",
+    axis: "x",
+    labelAr: (name) => name.toLowerCase().startsWith("left") ? "الذراع الأيسر" : "الذراع الأيمن",
+    rpm: 0,
+    minDeg: -120,
+    maxDeg: 120,
+    confidence: 0.99,
+  },
+  {
+    pattern: /^(Left|Right)Leg$/i,
+    kind: "hinge",
+    axis: "x",
+    labelAr: (name) => name.toLowerCase().startsWith("left") ? "الساق اليسرى" : "الساق اليمنى",
+    rpm: 0,
+    minDeg: -90,
+    maxDeg: 90,
+    confidence: 0.99,
+  },
   {
     pattern: /steering[_\s-]?wheel/i,
     kind: "steering",
@@ -340,6 +361,23 @@ export function analyzeGltfJson(
   }
 
   const detectedJoints = detectJointsFromNodeNames(nodeNames);
+  const characterMetadata = nodes
+    .map((node) => node.extras?.[CHARACTER_METADATA_KEY])
+    .find(
+      (value): value is Record<string, unknown> =>
+        value !== null && typeof value === "object" && !Array.isArray(value)
+    );
+  const metadataHeight = characterMetadata?.height;
+  const characterHeight =
+    typeof metadataHeight === "number" && Number.isFinite(metadataHeight)
+      ? Math.min(12, Math.max(0.3, metadataHeight))
+      : null;
+  const characterCategory =
+    characterMetadata?.category === "robot"
+      ? "robot"
+      : characterMetadata?.category === "character"
+        ? "character"
+        : null;
 
   const lower = fileName.toLowerCase();
   let suggestedCategory: AssetCategory = "prop";
@@ -367,6 +405,10 @@ export function analyzeGltfJson(
     suggestedCategory = "environment";
     defaultSizeM = 14;
   }
+  // Editor-generated multi-part characters cannot be measured by the tallest
+  // individual mesh. Their root extras carry the authored, normalized height.
+  if (characterCategory) suggestedCategory = characterCategory;
+  if (characterHeight !== null) defaultSizeM = characterHeight;
 
   const notesAr: string[] = [];
   if (boneSet.size > 0) {
@@ -424,7 +466,7 @@ export function analyzeGltfJson(
 
   // A measured bind-pose height beats the hardcoded 1.82 guess whenever the file
   // carries a sane bounding box — that is what targetSizeM normalisation keys off.
-  if (bindHeight > 0.3 && bindHeight < 12) {
+  if (characterHeight === null && bindHeight > 0.3 && bindHeight < 12) {
     defaultSizeM = Number(bindHeight.toFixed(2));
   }
 

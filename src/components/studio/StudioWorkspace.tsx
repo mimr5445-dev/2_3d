@@ -34,12 +34,14 @@ import {
   Navigation,
   MapPin,
   AlertTriangle,
+  User,
 } from "lucide-react";
 import { UfuqEngine } from "@/engine/UfuqEngine";
 import { createAnimeHeroScene } from "@/engine/animeScenario";
 import { useStudioStore, type StudioTab } from "@/store/studioStore";
 import { SceneOutlinerPanel } from "./SceneOutlinerPanel";
 import { AssetVaultPanel } from "./AssetVaultPanel";
+import { CharacterEditorPanel } from "./CharacterEditorPanel";
 import { InspectorPanel } from "./InspectorPanel";
 import { TimelinePanel } from "./TimelinePanel";
 import { WorldPanel } from "./WorldPanel";
@@ -72,6 +74,7 @@ const DOCK_TABS: Array<{
 }> = [
   { id: "scene", label: "المشهد", icon: Layers },
   { id: "assets", label: "الأصول", icon: Box },
+  { id: "characters", label: "الشخصيات", icon: User },
   { id: "inspector", label: "المفتش", icon: Sliders },
   { id: "timeline", label: "الزمني", icon: Film },
   { id: "world", label: "العالم", icon: Sun },
@@ -81,6 +84,7 @@ const DOCK_TABS: Array<{
 const TAB_TITLES: Record<Exclude<StudioTab, null>, string> = {
   scene: "هيكل المشهد والكاميرات",
   assets: "خزينة الأصول والاستيراد (GLB)",
+  characters: "محرر الشخصيات وإنشاء GLB",
   inspector: "المفتش والمفاصل والأنيميشن",
   timeline: "الخط الزمني السينمائي",
   world: "العالم والمؤثرات والصوت والأرض",
@@ -720,6 +724,7 @@ export function StudioWorkspace({
           <div className="flex-1 overflow-y-auto p-3.5 select-text">
             {activeTab === "scene" && <SceneOutlinerPanel engine={engine} />}
             {activeTab === "assets" && <AssetVaultPanel engine={engine} />}
+            {activeTab === "characters" && <CharacterEditorPanel engine={engine} />}
             {activeTab === "inspector" && <InspectorPanel engine={engine} />}
             {activeTab === "timeline" && <TimelinePanel engine={engine} />}
             {activeTab === "world" && <WorldPanel engine={engine} />}
@@ -789,8 +794,8 @@ export function StudioWorkspace({
           </span>
         </div>
 
-        {/* 6-Tab Thumb-Friendly Dock */}
-        <nav className="h-14 grid grid-cols-6 max-w-2xl mx-auto px-1">
+        {/* Thumb-Friendly Dock */}
+        <nav className="h-14 grid grid-cols-7 max-w-3xl mx-auto px-1">
           {DOCK_TABS.map((t) => {
             const Icon = t.icon;
             const active = activeTab === t.id;

@@ -1706,8 +1706,20 @@ export class UfuqEngine {
         }
       }
 
+      // A clip owns its animated nodes. Applying a bind-pose mechanical joint after
+      // mixer.update() would overwrite the clip quaternion and freeze Walk/Idle.
+      // Manual joint controls remain available when no clip is selected.
+      const animatedNodes = new Set<string>(
+        rt.currentClip
+          ? rt.clips.get(rt.currentClip)?.tracks.map((track) => {
+              const separator = track.name.lastIndexOf(".");
+              return separator > 0 ? track.name.slice(0, separator) : track.name;
+            }) ?? []
+          : []
+      );
       // Mechanical joints (independent wheels, rotors, propellers, steering, lens, axles)
       for (const j of rt.config.joints) {
+        if (animatedNodes.has(j.nodeName)) continue;
         const node = rt.jointNodes.get(j.nodeName);
         const base = rt.jointBaseEuler.get(j.nodeName);
         if (!node || !base) continue;

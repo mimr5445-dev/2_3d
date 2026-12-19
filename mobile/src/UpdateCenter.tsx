@@ -108,9 +108,9 @@ export default function UpdateCenter() {
         </header>
 
         <div className="rounded-xl border border-cyan-400/20 bg-cyan-400/5 p-3">
-          <p className="text-sm font-bold text-cyan-200">ما الجديد في 1.0.1؟</p>
+          <p className="text-sm font-bold text-cyan-200">ما الجديد في 1.1.0؟</p>
           <p className="mt-1 text-xs leading-5 text-slate-400">
-            تحسين شاشة التحديث وتجربة تثبيت APK من داخل التطبيق.
+            محرر شخصيات ثلاثية الأبعاد مع معاينة مباشرة، تخصيص المظهر والأطراف، وتصدير GLB وحركات مدمجة.
           </p>
         </div>
 

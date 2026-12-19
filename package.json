@@ -13,6 +13,7 @@
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx src/db/seed.ts",
+    "characters:generate": "node --import tsx scripts/generate-character-assets.ts",
     "check:vercel": "npm run typecheck && env -u DATABASE_URL -u POSTGRES_URL next build",
     "verify": "npm run lint && npm run typecheck && npm test",
     "mobile:dev": "vite --config vite.config.ts",

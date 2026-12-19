@@ -16,10 +16,10 @@ import {
   Building2,
 } from "lucide-react";
 import { useStudioStore } from "@/store/studioStore";
-import { suggestionsToJoints } from "@/engine/assetAnalyzer";
 import { CATEGORY_LABELS, formatSizeKb } from "@/lib/format";
+import { createEntityFromAsset } from "@/lib/assetScene";
 import type { UfuqEngine } from "@/engine/UfuqEngine";
-import type { AssetCategory, AssetRecord, SceneEntity } from "@/engine/types";
+import type { AssetCategory, AssetRecord } from "@/engine/types";
 
 const CAT_ICON: Record<AssetCategory, typeof Box> = {
   character: User,
@@ -62,82 +62,13 @@ export function AssetVaultPanel({ engine }: { engine: UfuqEngine | null }) {
 
   function spawnAsset(asset: AssetRecord) {
     if (!scene) return;
-    const count = scene.entities.length;
-    const angle = (count * 1.15) % (Math.PI * 2);
-    const radius = count === 0 ? 0 : 2.8 + (count % 3) * 1.8;
-    const isAir = asset.category === "aircraft" && /drone/i.test(asset.modelUrl + asset.name);
-    const pos: [number, number, number] = [
-      Number((Math.cos(angle) * radius).toFixed(2)),
-      isAir ? 3.2 : 0,
-      Number((Math.sin(angle) * radius).toFixed(2)),
-    ];
-
-    const id = `ent-${Date.now().toString(36)}`;
-    const defaultClip = asset.metadata.animations[0] ?? null;
-    const morphTargets: Record<string, number> = {};
-    for (const m of asset.metadata.morphTargets) morphTargets[m] = 0;
-
-    const entity: SceneEntity = {
-      id,
-      name: asset.nameAr,
-      assetId: asset.id,
-      modelUrl: asset.modelUrl,
-      category: asset.category,
-      position: pos,
-      rotation: [0, 0, 0],
-      scale: [1, 1, 1],
-      targetSizeM: asset.metadata.defaultSizeM || 2,
-      visible: true,
-      groundSnap: !isAir,
-      animation: {
-        activeClip: defaultClip,
-        speed: 1,
-        loop: true,
-        playing: Boolean(defaultClip),
-        crossfadeSec: 0.3,
-        morphTargets,
-        showSkeleton: false,
-      },
-      joints: suggestionsToJoints(
-        asset.metadata.detectedJoints,
-        asset.category === "aircraft"
-      ),
-      physics: {
-        type: asset.category === "environment" ? "static" : "kinematic",
-        mass:
-          asset.category === "vehicle"
-            ? 1400
-            : asset.category === "character"
-              ? 75
-              : 25,
-        friction: 0.7,
-        restitution: 0.15,
-        shape: asset.category === "character" ? "capsule" : "box",
-      },
-      audio: {
-        profile:
-          asset.category === "vehicle"
-            ? "engine"
-            : asset.category === "aircraft"
-              ? isAir
-                ? "rotor"
-                : "propeller"
-              : asset.category === "character"
-                ? "footsteps"
-                : "none",
-        volume: 0.4,
-        pitch: 1,
-        enabled: true,
-      },
-      attachedVfx: "none",
-    };
-
+    const entity = createEntityFromAsset(asset, scene.entities.length);
     mutateScene((d) => {
       d.entities.push(entity);
     });
     void engine?.spawnEntity(entity);
-    setSelectedEntityId(id);
-    engine?.selectEntity(id);
+    setSelectedEntityId(entity.id);
+    engine?.selectEntity(entity.id);
     showToast(`تمت إضافة "${asset.nameAr}" إلى المشهد`, "success");
   }
 

@@ -16,6 +16,7 @@ import type {
 export type StudioTab =
   | "scene"
   | "assets"
+  | "characters"
   | "inspector"
   | "timeline"
   | "world"

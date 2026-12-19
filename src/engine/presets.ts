@@ -3,8 +3,9 @@ import type {
   GeoRegionRecord,
   UfuqSceneDocument,
 } from "./types";
+import { GENERATED_CHARACTER_ASSETS } from "./generatedCharacters";
 
-export const BUILTIN_ASSETS: AssetRecord[] = [
+const CORE_BUILTIN_ASSETS: AssetRecord[] = [
   {
     id: "asset-soldier",
     name: "Vanguard Soldier",
@@ -385,6 +386,11 @@ export const BUILTIN_ASSETS: AssetRecord[] = [
       ],
     },
   },
+];
+
+export const BUILTIN_ASSETS: AssetRecord[] = [
+  ...CORE_BUILTIN_ASSETS,
+  ...GENERATED_CHARACTER_ASSETS,
 ];
 
 export const BUILTIN_GEO_REGIONS: GeoRegionRecord[] = [
