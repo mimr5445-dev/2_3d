@@ -23,9 +23,8 @@ jobs:
           test -s dist/ufuq-android-release.apk
           sha=$(sha256sum dist/ufuq-android-release.apk | awk '{print $1}')
           test "$sha" = "ad392fa95557b156ff73dca872dd0a60a115d7204eeeaf7ab8db6fbb942c7626"
-          notes=$(printf 'UFUQ-VERSION-CODE: 3\nUFUQ-SHA256: %s\n\nمحرر شخصيات ثلاثية الأبعاد مع معاينة مباشرة وتصدير GLB وحركات مدمجة.' "$sha")
-          gh release create v1.1.0 dist/ufuq-android-release.apk \
+          gh release upload v1.1.0 dist/ufuq-android-release.apk \
             --repo mimr5445-dev/2_3d \
-            --target 119d4fc \
-            --title "أُفُق 1.1.0 — محرر الشخصيات" \
-            --notes "$notes"
+            --clobber
+          gh release view v1.1.0 --repo mimr5445-dev/2_3d \
+            --json assets --jq '.assets[] | {name, size, digest}'
