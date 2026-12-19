@@ -24,9 +24,9 @@ jobs:
           set -euo pipefail
           test -s dist/ufuq-android-release.apk
           sha=$(sha256sum dist/ufuq-android-release.apk | awk '{print $1}')
+          notes=$(printf 'UFUQ-VERSION-CODE: 2\nUFUQ-SHA256: %s' "$sha")
           gh release create v1.0.1 dist/ufuq-android-release.apk \
             --repo mimr5445-dev/2_3d \
             --target "$GITHUB_SHA" \
             --title "أُفُق 1.0.1 — نسخة تجريبية" \
-            --notes "UFUQ-VERSION-CODE: 2
-UFUQ-SHA256: $sha"
+            --notes "$notes"
