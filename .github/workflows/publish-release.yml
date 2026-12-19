@@ -1,0 +1,31 @@
+name: Publish Android 1.1.0
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out signed release APK
+        uses: actions/checkout@v4
+        with:
+          ref: arena/0a0e4897-2-3d
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -s dist/ufuq-android-release.apk
+          sha=$(sha256sum dist/ufuq-android-release.apk | awk '{print $1}')
+          test "$sha" = "ad392fa95557b156ff73dca872dd0a60a115d7204eeeaf7ab8db6fbb942c7626"
+          notes=$(printf 'UFUQ-VERSION-CODE: 3\nUFUQ-SHA256: %s\n\nمحرر شخصيات ثلاثية الأبعاد مع معاينة مباشرة وتصدير GLB وحركات مدمجة.' "$sha")
+          gh release create v1.1.0 dist/ufuq-android-release.apk \
+            --repo mimr5445-dev/2_3d \
+            --target 119d4fc \
+            --title "أُفُق 1.1.0 — محرر الشخصيات" \
+            --notes "$notes"
