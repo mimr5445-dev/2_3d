@@ -24,7 +24,7 @@
    sha256sum android/app/build/outputs/apk/release/app-release.apk
    ```
 
-3. أنشئ GitHub Release عامًا ووسمه مثل `v1.0.1`، وارفع الملف بالاسم الحرفي:
+3. أنشئ GitHub Release عامًا ووسمه مثل `v1.1.0`، وارفع الملف بالاسم الحرفي:
 
    ```text
    ufuq-android-release.apk
@@ -33,8 +33,8 @@
 4. ضع السطرين التاليين في **وصف Release**، مع استبدال القيم فعليًا:
 
    ```text
-   UFUQ-VERSION-CODE: 2
-   UFUQ-SHA256: <64-character-lowercase-sha256>
+UFUQ-VERSION-CODE: 3
+UFUQ-SHA256: <64-character-lowercase-sha256>
    ```
 
    يجب أن يكون `versionCode` أعلى من `versionCode` المثبت، ويجب زيادة `versionName` عند كل إصدار. لا تستخدم Release مسودة؛ يجب نشره ليظهر في أحدث release.
@@ -44,7 +44,7 @@
 ## أمثلة على وصف Release
 
 ```text
-UFUQ-VERSION-CODE: 2
+UFUQ-VERSION-CODE: 3
 UFUQ-SHA256: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 ```
 
