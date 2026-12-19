@@ -1,5 +1,6 @@
 export type MobileRoute =
   | { name: "hub" }
+  | { name: "updates" }
   | { name: "studio"; id: string; view: "scene" | "globe" };
 
 export function parseMobileRoute(hash = window.location.hash): MobileRoute {
@@ -17,9 +18,13 @@ export function parseMobileRoute(hash = window.location.hash): MobileRoute {
   if (path === "/studio" || path === "/studio/") {
     return { name: "studio", id: "", view: "scene" };
   }
+  if (path === "/updates" || path === "/updates/") {
+    return { name: "updates" };
+  }
   return { name: "hub" };
 }
 
 export function mobileRouteKey(route: MobileRoute): string {
-  return route.name === "studio" ? `studio:${route.id}:${route.view}` : "hub";
+  if (route.name === "studio") return `studio:${route.id}:${route.view}`;
+  return route.name === "updates" ? "updates" : "hub";
 }

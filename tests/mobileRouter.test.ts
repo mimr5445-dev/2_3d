@@ -14,6 +14,8 @@ test("Android hash routes keep studio ids and globe state", () => {
     view: "scene",
   });
   assert.deepEqual(parseMobileRoute("#/"), { name: "hub" });
+  assert.deepEqual(parseMobileRoute("#/updates"), { name: "updates" });
+  assert.equal(mobileRouteKey(parseMobileRoute("#/updates")), "updates");
   assert.equal(
     mobileRouteKey(parseMobileRoute("#/studio/proj-neom-ops?view=globe")),
     "studio:proj-neom-ops:globe"

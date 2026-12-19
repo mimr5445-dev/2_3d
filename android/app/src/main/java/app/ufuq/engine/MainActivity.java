@@ -20,6 +20,13 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    protected void load() {
+        // Register the app-owned updater before Capacitor creates its bridge.
+        registerPlugin(UfuqUpdatePlugin.class);
+        super.load();
+    }
+
+    @Override
     public void onBackPressed() {
         // Hash routes are real WebView history entries, so Back returns to the
         // previous studio/hub screen before leaving the application.

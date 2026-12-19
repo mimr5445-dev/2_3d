@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ProjectHubClient } from "@/components/ProjectHubClient";
 import { UfuqLogo } from "@/components/UfuqLogo";
 import { StudioWorkspace } from "@/components/studio/StudioWorkspace";
+import UpdateCenter from "./UpdateCenter";
 import { projectSummary } from "./localStore";
 import { getMobileSnapshotWithArtifacts } from "./localApi";
 import type { MobileState } from "./localStore";
@@ -20,6 +21,17 @@ function BootScreen({ message = "جارٍ تجهيز محرك أُفُق…" }: 
         </div>
       </div>
     </main>
+  );
+}
+
+function MobileUpdateLink() {
+  return (
+    <a
+      href="#/updates"
+      className="fixed bottom-[calc(0.75rem+var(--safe-bottom))] left-3 z-50 rounded-full border border-white/15 bg-[#11171f]/95 px-3 py-2 text-xs font-bold text-slate-200 shadow-lg backdrop-blur hover:bg-white/15"
+    >
+      الإصدارات
+    </a>
   );
 }
 
@@ -59,6 +71,8 @@ export default function App() {
     [snapshot]
   );
 
+  if (route.name === "updates") return <UpdateCenter />;
+
   if (loadError) {
     return <BootScreen message={loadError} />;
   }
@@ -66,11 +80,14 @@ export default function App() {
 
   if (route.name === "hub") {
     return (
-      <ProjectHubClient
-        initialProjects={projects}
-        initialAssets={snapshot.assets}
-        regionCount={snapshot.regions.length}
-      />
+      <>
+        <ProjectHubClient
+          initialProjects={projects}
+          initialAssets={snapshot.assets}
+          regionCount={snapshot.regions.length}
+        />
+        <MobileUpdateLink />
+      </>
     );
   }
 
@@ -93,13 +110,16 @@ export default function App() {
   }
 
   return (
-    <StudioWorkspace
-      key={project.id}
-      initialProject={project}
-      initialAssets={snapshot.assets}
-      initialRegions={snapshot.regions}
-      initialRenders={snapshot.renders.filter((render) => render.projectId === project.id)}
-      initialView={route.view}
-    />
+    <>
+      <StudioWorkspace
+        key={project.id}
+        initialProject={project}
+        initialAssets={snapshot.assets}
+        initialRegions={snapshot.regions}
+        initialRenders={snapshot.renders.filter((render) => render.projectId === project.id)}
+        initialView={route.view}
+      />
+      <MobileUpdateLink />
+    </>
   );
 }
