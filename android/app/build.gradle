@@ -1,5 +1,18 @@
 apply plugin: 'com.android.application'
 
+// Local release signing material is intentionally ignored by Git.
+// Copy signing.example.properties to signing/release.properties and fill it locally.
+def releaseSigningFile = rootProject.file("signing/release.properties")
+def releaseSigning = new Properties()
+if (releaseSigningFile.exists()) {
+    releaseSigningFile.withInputStream { releaseSigning.load(it) }
+    ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].each { name ->
+        if (!releaseSigning.getProperty(name)) {
+            throw new GradleException("Missing ${name} in ${releaseSigningFile}")
+        }
+    }
+}
+
 android {
     namespace = "app.ufuq.engine"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,10 +29,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    if (releaseSigningFile.exists()) {
+        signingConfigs {
+            release {
+                storeFile = rootProject.file(releaseSigning.getProperty("storeFile"))
+                storePassword = releaseSigning.getProperty("storePassword")
+                keyAlias = releaseSigning.getProperty("keyAlias")
+                keyPassword = releaseSigning.getProperty("keyPassword")
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (releaseSigningFile.exists()) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }

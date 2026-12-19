@@ -18,6 +18,7 @@ next-env.d.ts
 # Android signing material must never be committed
 *.jks
 *.keystore
+android/signing/
 
 # env
 .env

@@ -20,6 +20,7 @@
     "mobile:typecheck": "tsc --noEmit -p mobile/tsconfig.json",
     "mobile:sync": "npm run mobile:build && cap sync android",
     "android:build": "npm run mobile:sync && cd android && ./gradlew assembleDebug",
+    "android:release": "npm run mobile:sync && cd android && ./gradlew assembleRelease",
     "verify:mobile": "npm run mobile:typecheck && npm run mobile:build"
   },
   "dependencies": {
