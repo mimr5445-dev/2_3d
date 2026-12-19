@@ -1,0 +1,42 @@
+name: Recover Android Gradle Log
+
+on:
+  push:
+    branches:
+      - arena/0a0e4897-2-3d
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out current branch
+        uses: actions/checkout@v4
+        with:
+          ref: arena/0a0e4897-2-3d
+
+      - name: Download failed Gradle log
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/ufuq-gradle-log
+          gh run download 50444425586 --repo mimr5445-dev/2_3d \
+            --name ufuq-android-gradle-log --dir /tmp/ufuq-gradle-log
+          mkdir -p dist
+          log=$(find /tmp/ufuq-gradle-log -type f -name '*.log' -print -quit)
+          test -n "$log"
+          cp "$log" dist/gradle-error.log
+          test -s dist/gradle-error.log
+
+      - name: Store log temporarily for sandbox retrieval
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f dist/gradle-error.log
+          git commit -m 'Recover Android Gradle log [skip ci]'
+          git push origin HEAD:arena/0a0e4897-2-3d
