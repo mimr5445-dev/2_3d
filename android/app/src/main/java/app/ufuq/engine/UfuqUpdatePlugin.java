@@ -150,7 +150,7 @@ public class UfuqUpdatePlugin extends Plugin {
         );
         Intent intent = new Intent(Intent.ACTION_VIEW);
         intent.setDataAndType(uri, "application/vnd.android.package-archive");
-        intent.setClipData(ClipData.newRawUri(uri));
+        intent.setClipData(ClipData.newRawUri("UFUQ update", uri));
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         getActivity().startActivity(intent);
     }
