@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
-import { ProjectHubClient } from "@/components/ProjectHubClient";
+import { useEffect, useState } from "react";
 import { UfuqLogo } from "@/components/UfuqLogo";
 import { StudioWorkspace } from "@/components/studio/StudioWorkspace";
 import UpdateCenter from "./UpdateCenter";
-import { projectSummary } from "./localStore";
+import { MobileStudioHome } from "./MobileStudioHome";
 import { getMobileSnapshotWithArtifacts } from "./localApi";
 import type { MobileState } from "./localStore";
 import { mobileRouteKey, parseMobileRoute, type MobileRoute } from "./router";
@@ -28,7 +27,7 @@ function MobileUpdateLink() {
   return (
     <a
       href="#/updates"
-      className="fixed bottom-[calc(0.75rem+var(--safe-bottom))] left-3 z-50 rounded-full border border-white/15 bg-[#11171f]/95 px-3 py-2 text-xs font-bold text-slate-200 shadow-lg backdrop-blur hover:bg-white/15"
+      className="fixed bottom-[calc(6.8rem+var(--safe-bottom))] left-3 z-20 rounded-full border border-white/15 bg-[#11171f]/95 px-2.5 py-1.5 text-[10px] font-bold text-slate-200 shadow-lg backdrop-blur hover:bg-white/15"
     >
       الإصدارات
     </a>
@@ -66,11 +65,6 @@ export default function App() {
     };
   }, [routeKey]);
 
-  const projects = useMemo(
-    () => snapshot?.projects.map(projectSummary) ?? [],
-    [snapshot]
-  );
-
   if (route.name === "updates") return <UpdateCenter />;
 
   if (loadError) {
@@ -79,16 +73,7 @@ export default function App() {
   if (!snapshot) return <BootScreen />;
 
   if (route.name === "hub") {
-    return (
-      <>
-        <ProjectHubClient
-          initialProjects={projects}
-          initialAssets={snapshot.assets}
-          regionCount={snapshot.regions.length}
-        />
-        <MobileUpdateLink />
-      </>
-    );
+    return <MobileStudioHome snapshot={snapshot} />;
   }
 
   const project = snapshot.projects.find(
@@ -118,6 +103,7 @@ export default function App() {
         initialRegions={snapshot.regions}
         initialRenders={snapshot.renders.filter((render) => render.projectId === project.id)}
         initialView={route.view}
+        autoSave
       />
       <MobileUpdateLink />
     </>

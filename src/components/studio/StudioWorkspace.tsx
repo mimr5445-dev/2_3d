@@ -56,6 +56,7 @@ import type {
   ProjectRecord,
   RenderJobRecord,
   RuntimeEntityInfo,
+  UfuqSceneDocument,
   Vec3,
 } from "@/engine/types";
 
@@ -65,6 +66,8 @@ interface Props {
   initialRegions: GeoRegionRecord[];
   initialRenders: RenderJobRecord[];
   initialView?: "scene" | "globe";
+  /** Android uses a debounced local save so edits survive leaving the viewport. */
+  autoSave?: boolean;
 }
 
 const DOCK_TABS: Array<{
@@ -97,6 +100,7 @@ export function StudioWorkspace({
   initialRegions,
   initialRenders,
   initialView = "scene",
+  autoSave = false,
 }: Props) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<UfuqEngine | null>(null);
@@ -141,6 +145,13 @@ export function StudioWorkspace({
     showToast,
     clearToast,
   } = useStudioStore();
+
+  const sceneRef = useRef<UfuqSceneDocument | null>(null);
+  const autoSaveFailedSceneRef = useRef<UfuqSceneDocument | null>(null);
+
+  useEffect(() => {
+    sceneRef.current = scene;
+  }, [scene]);
 
   // Initialize store once per project
   useEffect(() => {
@@ -235,27 +246,60 @@ export function StudioWorkspace({
     return () => clearTimeout(t);
   }, [toast, clearToast]);
 
-  const handleSave = useCallback(async () => {
-    const st = useStudioStore.getState();
-    if (!st.project || !st.scene || st.isSaving) return;
-    setSaving(true);
-    try {
-      const res = await fetch(`/api/projects/${st.project.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: st.project.title,
-          sceneData: st.scene,
-        }),
-      });
-      if (!res.ok) throw new Error("فشل الحفظ");
-      markSaved();
-      showToast("تم حفظ المشروع في قاعدة البيانات", "success");
-    } catch {
-      setSaving(false);
-      showToast("تعذّر حفظ المشروع", "error");
-    }
-  }, [markSaved, setSaving, showToast]);
+  const persistProject = useCallback(
+    async (silent = false): Promise<boolean> => {
+      const st = useStudioStore.getState();
+      if (!st.project || !st.scene || st.isSaving) return false;
+      const savingScene = st.scene;
+      setSaving(true);
+      try {
+        const res = await fetch(`/api/projects/${st.project.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: st.project.title,
+            sceneData: savingScene,
+          }),
+        });
+        if (!res.ok) throw new Error("فشل الحفظ");
+        if (sceneRef.current === savingScene) {
+          autoSaveFailedSceneRef.current = null;
+          markSaved();
+        } else {
+          // A transform or edit arrived while the request was in flight. Keep
+          // the dirty flag set so the next debounce saves that newer scene too.
+          useStudioStore.setState({ isSaving: false, isDirty: true });
+        }
+        if (!silent) showToast("تم حفظ المشروع بنجاح", "success");
+        return true;
+      } catch {
+        setSaving(false);
+        if (silent) {
+          // Do not retry forever for an unchanged scene after a storage error.
+          // A subsequent edit clears this guard because it has a new object ref.
+          autoSaveFailedSceneRef.current = savingScene;
+          showToast("تعذّر الحفظ التلقائي؛ اضغط حفظ للمحاولة مرة أخرى", "warn");
+        } else {
+          showToast("تعذّر حفظ المشروع", "error");
+        }
+        return false;
+      }
+    },
+    [markSaved, setSaving, showToast]
+  );
+
+  const handleSave = useCallback(() => {
+    void persistProject(false);
+  }, [persistProject]);
+
+  useEffect(() => {
+    if (!autoSave || !isDirty || isSaving || !project || !scene) return;
+    if (autoSaveFailedSceneRef.current === scene) return;
+    const timer = window.setTimeout(() => {
+      void persistProject(true);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [autoSave, isDirty, isSaving, project, scene, persistProject]);
 
   const handleToggleRecord = useCallback(async () => {
     const engine = engineRef.current;
@@ -795,7 +839,10 @@ export function StudioWorkspace({
         </div>
 
         {/* Thumb-Friendly Dock */}
-        <nav className="h-14 grid grid-cols-7 max-w-3xl mx-auto px-1">
+        <nav
+          className="no-scrollbar mx-auto flex h-14 max-w-3xl overflow-x-auto px-1"
+          aria-label="أدوات الاستوديو"
+        >
           {DOCK_TABS.map((t) => {
             const Icon = t.icon;
             const active = activeTab === t.id;
@@ -804,7 +851,9 @@ export function StudioWorkspace({
                 key={t.id}
                 type="button"
                 onClick={() => toggleTab(t.id)}
-                className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl transition ${
+                aria-label={t.label}
+                aria-pressed={active}
+                className={`relative flex min-w-[62px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl transition ${
                   active ? "text-amber-400" : "text-slate-400 hover:text-slate-200"
                 }`}
               >

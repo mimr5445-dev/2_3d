@@ -62,6 +62,30 @@ test("Android local adapter preserves projects, assets and render artifacts", as
   assert.equal(bundle.format, "ufuq-project-bundle");
   assert.ok(bundle.scene);
 
+  const importedResponse = await call("/api/projects/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ bundle }),
+  });
+  assert.equal(importedResponse.status, 201);
+  const imported = (await importedResponse.json()) as {
+    project: {
+      id: string;
+      title: string;
+      sceneData: unknown;
+    };
+  };
+  assert.notEqual(imported.project.id, projectId);
+  assert.equal(imported.project.title, "مشروع الاختبار المحفوظ");
+  assert.deepEqual(imported.project.sceneData, bundle.scene);
+
+  const invalidImport = await call("/api/projects/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ bundle: { format: "not-ufuq" } }),
+  });
+  assert.equal(invalidImport.status, 400);
+
   const renderResponse = await call("/api/renders", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

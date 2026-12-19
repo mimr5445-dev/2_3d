@@ -10,6 +10,7 @@ export default defineConfig([
     },
   },
   globalIgnores([
+    ".cache/**",
     ".next/**",
     "out/**",
     "build/**",

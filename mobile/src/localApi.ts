@@ -1,4 +1,5 @@
 import { parseGlbBuffer } from "@/engine/assetAnalyzer";
+import { safeThumbnailUrl, sceneDocumentSchema } from "@/lib/validation";
 import type {
   AssetCategory,
   AssetRecord,
@@ -147,9 +148,51 @@ function projectExport(project: ProjectRecord): Record<string, unknown> {
       coordinates: { lat: project.latitude, lon: project.longitude },
       durationSec: project.durationSec,
       fps: project.fps,
+      thumbnailUrl: project.thumbnailUrl,
     },
     scene: project.sceneData,
   };
+}
+
+/**
+ * Import the portable bundle produced by the web Studio and the mobile export
+ * endpoint. The imported scene gets a fresh project id so existing work is
+ * never overwritten, while all scene entities, cameras and timeline data survive.
+ */
+function importProjectBundle(value: unknown): ProjectRecord | null {
+  if (!value || typeof value !== "object") return null;
+  const bundle = value as {
+    format?: unknown;
+    project?: unknown;
+    scene?: unknown;
+  };
+  if (bundle.format !== "ufuq-project-bundle" || !bundle.scene) return null;
+  const scene = bundle.scene as Record<string, unknown>;
+  if (!Array.isArray(scene.entities) || !Array.isArray(scene.cameras)) return null;
+  const parsed = sceneDocumentSchema.safeParse(scene);
+  if (!parsed.success) return null;
+
+  const source =
+    bundle.project && typeof bundle.project === "object"
+      ? (bundle.project as Record<string, unknown>)
+      : {};
+  const thumbnail = safeThumbnailUrl.safeParse(source.thumbnailUrl);
+  const project = createProject({
+    title: stringValue(source.title, "مشروع مستورد").trim() || "مشروع مستورد",
+    description: stringValue(source.description).trim(),
+    biome: parsed.data.environment.biome,
+    locationName:
+      stringValue(source.locationName, parsed.data.geo.locationName).trim() ||
+      parsed.data.geo.locationName,
+    latitude: parsed.data.geo.latitude,
+    longitude: parsed.data.geo.longitude,
+    durationSec: parsed.data.timeline.durationSec,
+    fps: parsed.data.timeline.fps,
+    thumbnailUrl: thumbnail.success ? thumbnail.data : undefined,
+  });
+  return updateProject(project.id, {
+    sceneData: parsed.data as unknown as ProjectRecord["sceneData"],
+  });
 }
 
 function engineManifest(): Record<string, unknown> {
@@ -226,6 +269,14 @@ async function handleProjects(
       return json({ project }, 201);
     }
     return error("طريقة الطلب غير مدعومة", 405);
+  }
+
+  if (segments.length === 3 && id === "import" && method === "POST") {
+    const body = await jsonBody(init?.body);
+    const project = importProjectBundle(body.bundle ?? body);
+    return project
+      ? json({ project }, 201)
+      : error("حزمة المشروع غير صالحة أو غير متوافقة", 400);
   }
 
   if (!id) return error("المشروع غير موجود", 404);
